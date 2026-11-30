@@ -36,18 +36,12 @@ const applyAppearance = (appearance: Appearance) => {
 };
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [appearance, setAppearanceState] = useState<Appearance>('light');
-  const [isDark, setIsDark] = useState(false);
-
-  // Load saved appearance on mount
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
+  const [appearance, setAppearanceState] = useState<Appearance>(() => {
+    if (typeof window === 'undefined') return 'system';
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved && (saved === 'light' || saved === 'dark' || saved === 'system')) {
-      setAppearanceState(saved as Appearance);
-    }
-    applyAppearance(saved as Appearance || 'system');
-  }, []);
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+  });
+  const [isDark, setIsDark] = useState(false);
 
   // Apply appearance whenever it changes
   useEffect(() => {
@@ -69,7 +63,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // Update isDark state
   useEffect(() => {
-    setIsDark(getSystemDark() || appearance === 'dark');
+    setIsDark(appearance === 'dark' || (appearance === 'system' && getSystemDark()));
   }, [appearance]);
 
   const setAppearance = useCallback((next: Appearance) => {
