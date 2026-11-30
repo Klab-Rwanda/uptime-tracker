@@ -1,57 +1,31 @@
-/**
- * Notifications feature utilities.
- * Label and color mappings for notification types and read/unread status.
- */
-
-/** Human-readable label for a notification type. */
-export const notificationTypeLabel = (type: string): string => {
-  const labels: Record<string, string> = {
-    downtime: 'Downtime',
-    recovery: 'Recovery',
-    anomaly: 'Anomaly',
-    info: 'Information',
-  };
-  return labels[type] || type;
+const TYPE_LABELS: Record<string, string> = { downtime: 'Downtime', recovery: 'Recovery' };
+const TYPE_COLORS: Record<string, string> = {
+  downtime: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+  recovery: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
 };
 
-/** Tailwind color classes for a notification type badge. */
-export const notificationTypeColor = (type: string): string => {
-  const colors: Record<string, string> = {
-    downtime: 'bg-red-100 text-red-800',
-    recovery: 'bg-green-100 text-green-800',
-    anomaly: 'bg-amber-100 text-amber-800',
-    info: 'bg-indigo-100 text-indigo-800',
-  };
-  return colors[type] || 'bg-gray-100 text-gray-800';
-};
+export const notificationTypeLabel = (type: string): string => TYPE_LABELS[type] ?? type;
+export const notificationTypeColor = (type: string): string =>
+  TYPE_COLORS[type] ?? 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
 
-/** Human-readable label for notification read/unread status. */
-export const notificationStatusLabel = (status: string): string => {
-  return status === 'unread' ? 'Unread' : 'Read';
-};
+export const notificationStatusLabel = (status: string): string => (status === 'unread' ? 'Unread' : 'Read');
+export const notificationStatusColor = (status: string): string =>
+  status === 'unread'
+    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
+    : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300';
 
-/** Tailwind color classes for a notification status badge. */
-export const notificationStatusColor = (status: string): string => {
-  return status === 'unread' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600';
-};
-
-/** Format an ISO timestamp string for display. */
-export const formatDateTime = (isoString: string): string => {
-  return new Date(isoString).toLocaleString(undefined, {
+export const formatDateTime = (isoString: string): string =>
+  new Date(isoString).toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
-};
 
-/** Relative time descriptor for a timestamp (e.g. "5 minutes ago"). */
 export const timeAgo = (isoString: string): string => {
-  const now = new Date();
-  const then = new Date(isoString);
-  const seconds = Math.floor((now.getTime() - then.getTime()) / 1000);
-
+  const seconds = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
+  if (Number.isNaN(seconds)) return '';
   if (seconds < 60) return 'just now';
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
@@ -60,3 +34,5 @@ export const timeAgo = (isoString: string): string => {
   const days = Math.floor(hours / 24);
   return `${days} day${days > 1 ? 's' : ''} ago`;
 };
+
+export const CHANNEL_TYPE_LABELS: Record<string, string> = { email: 'Email', slack: 'Slack', webhook: 'Webhook' };
