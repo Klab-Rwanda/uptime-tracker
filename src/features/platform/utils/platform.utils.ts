@@ -1,79 +1,91 @@
-/**
- * Platform-specific utility functions.
- */
+import type { PlatformStatus } from '../types/platform.types';
 
-export const formatDate = (dateString: string): string => {
-  return new Date(dateString).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-};
+export const formatDate = (dateString: string): string =>
+  new Date(dateString).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
-export const formatDateTime = (dateString: string): string => {
-  return new Date(dateString).toLocaleString('en-US', {
+export const formatDateTime = (dateString: string): string =>
+  new Date(dateString).toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+
+export const STATUS_OPTIONS: { value: PlatformStatus; label: string }[] = [
+  { value: 'online', label: 'Online' },
+  { value: 'offline', label: 'Offline' },
+  { value: 'pending', label: 'Waiting for first check' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'maintenance', label: 'Maintenance' },
+];
+
+const LABELS: Record<string, string> = {
+  online: 'Online',
+  offline: 'Offline',
+  pending: 'Pending',
+  paused: 'Paused',
+  maintenance: 'Maintenance',
 };
 
-export const statusLabel = (status: string): string => {
-  const labels: Record<string, string> = {
-    online: 'Online',
-    offline: 'Offline',
-    degraded: 'Degraded',
-    unknown: 'Unknown',
-  };
-  return labels[status] ?? status;
+const COLORS: Record<string, string> = {
+  online: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
+  offline: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+  pending: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+  paused: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
+  maintenance: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
 };
 
-export const statusColor = (status: string): string => {
-  const colors: Record<string, string> = {
-    online: 'bg-green-100 text-green-800',
-    offline: 'bg-red-100 text-red-800',
-    degraded: 'bg-yellow-100 text-yellow-800',
-    unknown: 'bg-gray-100 text-gray-800',
-  };
-  return colors[status] ?? 'bg-gray-100 text-gray-800';
+export const statusLabel = (status: string): string => LABELS[status] ?? 'Unknown';
+export const statusColor = (status: string): string => COLORS[status] ?? COLORS.pending;
+
+export const formatResponseTime = (ms: number | null | undefined): string =>
+  ms === null || ms === undefined ? '—' : `${ms} ms`;
+
+export const formatInterval = (seconds: number): string => {
+  if (seconds % 3600 === 0) return seconds === 3600 ? 'every hour' : `every ${seconds / 3600} hours`;
+  if (seconds % 60 === 0) return seconds === 60 ? 'every minute' : `every ${seconds / 60} minutes`;
+  return `every ${seconds} seconds`;
 };
 
-export const formatResponseTime = (ms: number | null): string => {
-  if (ms === null) return 'N/A';
-  return `${ms} ms`;
-};
+export const INTERVAL_OPTIONS = [
+  { value: 30, label: 'Every 30 seconds' },
+  { value: 60, label: 'Every minute' },
+  { value: 300, label: 'Every 5 minutes' },
+  { value: 600, label: 'Every 10 minutes' },
+  { value: 1800, label: 'Every 30 minutes' },
+  { value: 3600, label: 'Every hour' },
+];
+
+export const TIMEOUT_OPTIONS = [5, 10, 15, 30].map((value) => ({ value, label: `${value} seconds` }));
 
 export const validatePlatformForm = (data: {
   name: string;
   url: string;
-  description: string;
   monitoringInterval: number;
 }): { valid: boolean; errors: Record<string, string> } => {
   const errors: Record<string, string> = {};
 
-  if (!data.name.trim()) {
-    errors.name = 'Name is required';
-  }
-  if (!data.url.trim()) {
-    errors.url = 'URL is required';
+  if (!data.name.trim()) errors.name = 'Give this platform a name.';
+  else if (data.name.trim().length > 255) errors.name = 'Name must be 255 characters or fewer.';
+
+  const url = data.url.trim();
+  if (!url) {
+    errors.url = 'Enter the URL to monitor.';
   } else {
     try {
-      new URL(data.url);
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        errors.url = 'The URL must start with http:// or https://.';
+      }
     } catch {
-      errors.url = 'Invalid URL';
+      errors.url = 'Enter a full URL, e.g. https://example.com.';
     }
   }
-  if (!data.description.trim()) {
-    errors.description = 'Description is required';
-  }
-  if (!data.monitoringInterval || data.monitoringInterval < 1) {
-    errors.monitoringInterval = 'Monitoring interval must be at least 1 second';
+
+  if (!data.monitoringInterval || data.monitoringInterval < 10) {
+    errors.monitoringInterval = 'Checks must run at least 10 seconds apart.';
   }
 
-  return {
-    valid: Object.keys(errors).length === 0,
-    errors,
-  };
+  return { valid: Object.keys(errors).length === 0, errors };
 };

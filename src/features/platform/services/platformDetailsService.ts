@@ -1,63 +1,55 @@
-import { Platform } from '../types/platform.types';
-import { PlatformMetrics, PlatformMonitoringHistory, PlatformAvailability } from '../types/platformDetails.types';
+import { monitorsApi } from '../../../services/monitoringApi';
+import type {
+  CheckResult,
+  PlatformAvailability,
+  PlatformMetrics,
+  PlatformMonitoringHistory,
+} from '../types/platformDetails.types';
+
+export interface PlatformCheckSummary {
+  history: PlatformMonitoringHistory[];
+  metrics: PlatformMetrics;
+  availability: PlatformAvailability;
+}
+
+const toResult = (status: string): CheckResult => (status === 'up' || status === 'down' ? status : 'pending');
 
 /**
- * Platform Details API Service
- * Provides detailed platform information for the details interface.
+ * Loads the most recent checks for a platform and derives metrics from them.
+ * All numbers come straight from the API's heartbeat records.
  */
 export const platformDetailsService = {
-  /**
-   * Fetch detailed information for a single platform,
-   * include metrics, history, and availability data.
-   */
-  async getPlatformDetails(platformId: string): Promise<Platform> {
-    // TODO: Replace with real API call when backend is available.
-    // Currently falls back to platformService for compatibility.
-    const platformService = await import('./platformService');
-    const platform = await platformService.platformService.getPlatformById(platformId);
-    return platform;
-  },
+  async getCheckSummary(platformId: string, limit = 100): Promise<PlatformCheckSummary> {
+    const response = await monitorsApi.heartbeats(platformId, { limit });
+    const history: PlatformMonitoringHistory[] = response.data
+      .map((hb) => ({
+        id: hb.id,
+        timestamp: hb.checked_at,
+        status: toResult(hb.status),
+        responseTime: hb.response_time_ms,
+        message: hb.message,
+      }))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-  /**
-   * Fetch platform metrics (uptime, response times, availability).
-   */
-  async getPlatformMetrics(platformId: string): Promise<PlatformMetrics> {
-    void platformId;
-    // TODO: Replace with real API call when backend is available.
-    // Returning empty metrics for now - backend will provide actual values.
+    const decided = history.filter((h) => h.status !== 'pending');
+    const successful = decided.filter((h) => h.status === 'up');
+    const timings = history.map((h) => h.responseTime).filter((t): t is number => typeof t === 'number');
+
     return {
-      uptimePercentage: null,
-      averageResponseTime: null,
-      currentResponseTime: null,
-      availabilityInformation: [],
-    };
-  },
-
-  /**
-   * Fetch monitoring history for a platform.
-   */
-  async getMonitoringHistory(platformId: string, limit: number = 100): Promise<PlatformMonitoringHistory[]> {
-    void platformId;
-    void limit;
-    // TODO: Replace with real API call when backend is available.
-    // Returning empty history for now - backend will provide actual data.
-    return [];
-  },
-
-  /**
-   * Fetch availability information for a platform.
-   */
-  async getAvailability(platformId: string): Promise<PlatformAvailability> {
-    void platformId;
-    // TODO: Replace with real API call when backend is available.
-    // Returning empty availability for now - backend will provide actual data.
-    return {
-      status: 'unknown',
-      lastCheck: null,
-      lastSuccessfulCheck: null,
-      totalChecks: 0,
-      successfulChecks: 0,
-      lastCheckDurationMs: null,
+      history,
+      metrics: {
+        uptimePercentage: decided.length ? Math.round((successful.length / decided.length) * 1000) / 10 : null,
+        averageResponseTime: timings.length ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length) : null,
+        currentResponseTime: history[0]?.responseTime ?? null,
+        sampleSize: decided.length,
+      },
+      availability: {
+        lastCheck: history[0]?.timestamp ?? null,
+        lastSuccessfulCheck: successful[0]?.timestamp ?? null,
+        totalChecks: decided.length,
+        successfulChecks: successful.length,
+        failedChecks: decided.length - successful.length,
+      },
     };
   },
 };

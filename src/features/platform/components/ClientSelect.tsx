@@ -1,58 +1,51 @@
-import { useState, useEffect } from 'react';
-import { clientService } from '../../client/services/clientService';
-import { Client } from '../../client/types/client.types';
+import { Link } from 'react-router-dom';
+import { useAllClients } from '../../client/hooks/useClients';
+import { selectClass } from '../../../components/ui/Pagination';
 
 interface ClientSelectProps {
+  id?: string;
   value: string | null;
   onChange: (value: string | null) => void;
   label?: string;
 }
 
-/**
- * Dropdown for selecting a client to assign to a platform.
- * Populates options using the available client API.
- */
-export const ClientSelect = ({ value, onChange, label = 'Client' }: ClientSelectProps) => {
-  const [clients, setClients] = useState<Client[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    clientService
-      .getClients({ limit: 100 })
-      .then((response) => {
-        setClients(response.data);
-      })
-      .catch(() => {
-        setClients([]);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, []);
-
-  const clientName = clients.find((c) => c.id === value)?.name ?? null;
+/** Dropdown of the organization's clients. */
+export const ClientSelect = ({ id = 'client', value, onChange, label = 'Client' }: ClientSelectProps) => {
+  const { clients, loading, error } = useAllClients();
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
         {label}
       </label>
       <select
+        id={id}
         value={value ?? ''}
-        onChange={(e) => onChange(e.target.value ? e.target.value : null)}
-        className="w-full pl-3 pr-3 py-2.5 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+        onChange={(e) => onChange(e.target.value || null)}
+        disabled={loading}
+        className={selectClass}
       >
-        <option value="">None (unassigned)</option>
+        <option value="">{loading ? 'Loading clients…' : 'No client'}</option>
         {clients.map((client) => (
           <option key={client.id} value={client.id}>
             {client.name}
           </option>
         ))}
       </select>
-      {clientName && (
-        <p className="mt-1 text-xs text-gray-500">Selected: {clientName}</p>
+      {error ? (
+        <p className="mt-1.5 text-xs text-red-600">Clients couldn't be loaded. You can assign one later.</p>
+      ) : (
+        !loading &&
+        clients.length === 0 && (
+          <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+            No clients yet.{' '}
+            <Link to="/clients/add" className="font-medium text-indigo-600 hover:text-indigo-500">
+              Create one
+            </Link>{' '}
+            to group platforms.
+          </p>
+        )
       )}
-      {loading && <p className="mt-1 text-xs text-gray-400">Loading clients...</p>}
     </div>
   );
 };
