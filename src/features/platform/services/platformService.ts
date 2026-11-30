@@ -6,7 +6,7 @@ interface ApiEnvelope<T> {
 }
 
 /** Read the currently selected organization ID from localStorage (set by OverviewPage). */
-const getSelectedOrganizationId = (): string | null => {
+export const getSelectedOrganizationId = (): string | null => {
   if (typeof localStorage === 'undefined') return null;
   return localStorage.getItem('uptime_selected_organization');
 };
@@ -24,8 +24,9 @@ export const platformService = {
     if (filters?.clientId !== undefined && filters.clientId !== null) {
       params.set('clientId', filters.clientId);
     }
-    const organizationId = filters?.organizationId ?? getSelectedOrganizationId();
-    if (organizationId) params.set('organization_id', organizationId);
+    // Only add organization_id filter if organizationId is explicitly provided in filters
+    // This ensures platforms show even when no organization is selected
+    if (filters?.organizationId) params.set('organization_id', filters.organizationId);
     if (filters?.page !== undefined) params.set('page', String(filters.page));
     if (filters?.limit !== undefined) params.set('limit', String(filters.limit));
 

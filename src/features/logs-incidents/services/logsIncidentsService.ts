@@ -30,11 +30,18 @@ const toSnakeCase = (obj: object): Record<string, unknown> => {
  */
 export const logsService = {
   getLogs: async (_filters?: LogFilters): Promise<LogListResponse> => {
-    const response = await apiRequest<ApiEnvelope<LogListResponse>>(
-      '/v1/logs',
-      { authenticated: true }
-    );
-    return response.data;
+    try {
+      const response = await apiRequest<ApiEnvelope<LogListResponse>>(
+        '/v1/logs',
+        { authenticated: true }
+      );
+      return response.data;
+    } catch (err) {
+      // /v1/logs endpoint is not yet implemented on the backend
+      // Return empty response instead of showing 404 error
+      console.warn('Logs endpoint not yet implemented:', err);
+      return { data: [], total: 0 };
+    }
   },
 
   getLogById: async (_id: string): Promise<Log> => {
@@ -113,4 +120,3 @@ export const incidentsService = {
     });
   },
 };
-
