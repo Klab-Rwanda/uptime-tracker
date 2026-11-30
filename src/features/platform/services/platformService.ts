@@ -1,112 +1,157 @@
-import { apiRequest } from '../../../services/apiClient';
-import { Platform, PlatformFilters, PlatformListResponse, PlatformFormData } from '../types/platform.types';
+import { requireOrganizationId } from '../../../services/organizationStore';
+import {
+  monitorsApi,
+  paginate,
+  projectsApi,
+  type ApiHeartbeat,
+  type ApiMonitor,
+  type ApiProject,
+  type MonitorStatus,
+} from '../../../services/monitoringApi';
+import type { Platform, PlatformFilters, PlatformFormData, PlatformListResponse, PlatformStatus } from '../types/platform.types';
 
-interface ApiEnvelope<T> {
-  data: T;
-}
-
-/** Read the currently selected organization ID from localStorage (set by OverviewPage). */
-export const getSelectedOrganizationId = (): string | null => {
-  if (typeof localStorage === 'undefined') return null;
-  return localStorage.getItem('uptime_selected_organization');
+const STATUS_FROM_API: Record<string, PlatformStatus> = {
+  up: 'online',
+  down: 'offline',
+  pending: 'pending',
+  paused: 'paused',
+  maintenance: 'maintenance',
 };
 
-/**
- * Platform API service.
- * Platforms map to the /v1/monitors endpoints on the backend.
- * All calls require authentication and go through the shared apiRequest client.
- */
-export const platformService = {
-  getPlatforms: async (filters?: PlatformFilters): Promise<PlatformListResponse> => {
-    const params = new URLSearchParams();
-    if (filters?.search) params.set('search', filters.search);
-    if (filters?.status) params.set('status', filters.status);
-    if (filters?.clientId !== undefined && filters.clientId !== null) {
-      params.set('clientId', filters.clientId);
-    }
-    // Only add organization_id filter if organizationId is explicitly provided in filters
-    // This ensures platforms show even when no organization is selected
-    if (filters?.organizationId) params.set('organization_id', filters.organizationId);
-    if (filters?.page !== undefined) params.set('page', String(filters.page));
-    if (filters?.limit !== undefined) params.set('limit', String(filters.limit));
+const STATUS_TO_API: Record<PlatformStatus, MonitorStatus> = {
+  online: 'up',
+  offline: 'down',
+  pending: 'pending',
+  paused: 'paused',
+  maintenance: 'maintenance',
+};
 
-    const response = await apiRequest<ApiEnvelope<PlatformListResponse>>(
-      `/v1/monitors?${params.toString()}`,
-      { authenticated: true }
-    );
-    return response.data;
+export const toPlatform = (
+  monitor: ApiMonitor,
+  projects: Map<string, string> = new Map(),
+  latest: ApiHeartbeat | null = null,
+): Platform => ({
+  id: monitor.id,
+  name: monitor.name,
+  url: monitor.target,
+  type: monitor.type,
+  status: monitor.is_active ? STATUS_FROM_API[monitor.status] ?? 'pending' : 'paused',
+  isActive: monitor.is_active,
+  clientId: monitor.project_id ?? null,
+  clientName: monitor.project_id ? projects.get(monitor.project_id) ?? null : null,
+  monitoringInterval: monitor.interval_seconds,
+  timeoutSeconds: monitor.timeout_seconds,
+  notificationChannelIds: monitor.notification_channel_ids ?? [],
+  lastChecked: latest?.checked_at ?? null,
+  responseTime: latest?.response_time_ms ?? null,
+  createdAt: monitor.created_at,
+  updatedAt: monitor.updated_at,
+});
+
+const projectNameMap = (projects: ApiProject[]) => new Map(projects.map((p) => [p.id, p.name]));
+
+/** Latest heartbeat for each monitor; failures for individual monitors are ignored. */
+const fetchLatest = async (monitorIds: string[]) => {
+  const results = await Promise.allSettled(monitorIds.map((id) => monitorsApi.latestHeartbeat(id)));
+  const map = new Map<string, ApiHeartbeat | null>();
+  results.forEach((result, index) => {
+    map.set(monitorIds[index], result.status === 'fulfilled' ? result.value : null);
+  });
+  return map;
+};
+
+const monitorTypeFor = (url: string) => (url.trim().toLowerCase().startsWith('https://') ? 'https' : 'http');
+
+export const platformService = {
+  /** All monitors in the current organization, without heartbeat data (cheap). */
+  listAll: async (): Promise<Platform[]> => {
+    const organizationId = requireOrganizationId();
+    const [monitors, projects] = await Promise.all([
+      monitorsApi.list(organizationId),
+      projectsApi.list(organizationId).catch(() => [] as ApiProject[]),
+    ]);
+    const names = projectNameMap(projects);
+    return monitors.map((m) => toPlatform(m, names));
+  },
+
+  getPlatforms: async (filters: PlatformFilters = {}): Promise<PlatformListResponse> => {
+    const organizationId = requireOrganizationId();
+    const apiFilters: { project_id?: string; status?: string } = {};
+    if (filters.clientId && filters.clientId !== 'none') apiFilters.project_id = filters.clientId;
+    if (filters.status && filters.status !== 'paused') apiFilters.status = STATUS_TO_API[filters.status];
+
+    const [monitors, projects] = await Promise.all([
+      monitorsApi.list(organizationId, apiFilters),
+      projectsApi.list(organizationId).catch(() => [] as ApiProject[]),
+    ]);
+    const names = projectNameMap(projects);
+
+    const search = filters.search?.trim().toLowerCase();
+    const filtered = monitors
+      .map((m) => toPlatform(m, names))
+      .filter((p) => (filters.status ? p.status === filters.status : true))
+      .filter((p) => (filters.clientId === 'none' ? p.clientId === null : true))
+      .filter((p) => (search ? p.name.toLowerCase().includes(search) || p.url.toLowerCase().includes(search) : true))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const page = paginate(filtered, filters.page, filters.limit);
+    const latest = await fetchLatest(page.data.map((p) => p.id));
+    return {
+      ...page,
+      data: page.data.map((p) => {
+        const hb = latest.get(p.id);
+        return hb ? { ...p, lastChecked: hb.checked_at, responseTime: hb.response_time_ms } : p;
+      }),
+    };
   },
 
   getPlatformById: async (id: string): Promise<Platform> => {
-    const response = await apiRequest<ApiEnvelope<Platform>>(
-      `/v1/monitors/${id}`,
-      { authenticated: true }
-    );
-    return response.data;
+    const monitor = await monitorsApi.get(id);
+    const [projects, latest] = await Promise.all([
+      projectsApi.list(monitor.organization_id).catch(() => [] as ApiProject[]),
+      monitorsApi.latestHeartbeat(id).catch(() => null),
+    ]);
+    return toPlatform(monitor, projectNameMap(projects), latest);
   },
 
-  createPlatform: async (
-    data: PlatformFormData,
-    organizationId?: string,
-  ): Promise<Platform> => {
-    const body: Record<string, unknown> = {
-      name: data.name,
-      target: data.url,
-      type: 'http',
+  createPlatform: async (data: PlatformFormData): Promise<Platform> => {
+    const organizationId = requireOrganizationId();
+    const monitor = await monitorsApi.create({
+      organization_id: organizationId,
+      project_id: data.clientId,
+      name: data.name.trim(),
+      type: monitorTypeFor(data.url),
+      target: data.url.trim(),
       method: 'GET',
       interval_seconds: data.monitoringInterval,
-      timeout_seconds: 10,
-      retries: 2,
-      retry_interval_seconds: 30,
-      accepted_status_codes: [200],
-    };
-    const orgId = organizationId ?? getSelectedOrganizationId();
-    if (orgId) {
-      body.organization_id = orgId;
-    }
-    if (data.clientId) {
-      body.project_id = data.clientId;
-    }
-
-    const response = await apiRequest<ApiEnvelope<Platform>>('/v1/monitors', {
-      method: 'POST',
-      authenticated: true,
-      body,
+      timeout_seconds: data.timeoutSeconds,
+      notification_channel_ids: data.notificationChannelIds,
     });
-    return response.data;
+    return toPlatform(monitor);
   },
 
   updatePlatform: async (id: string, data: PlatformFormData): Promise<Platform> => {
-    const response = await apiRequest<ApiEnvelope<Platform>>(`/v1/monitors/${id}`, {
-      method: 'PATCH',
-      authenticated: true,
-      body: {
-        name: data.name,
-        target: data.url,
-        project_id: data.clientId,
-        interval_seconds: data.monitoringInterval,
-        active: data.status === 'online',
-      },
+    const monitor = await monitorsApi.update(id, {
+      name: data.name.trim(),
+      target: data.url.trim(),
+      project_id: data.clientId,
+      interval_seconds: data.monitoringInterval,
+      timeout_seconds: data.timeoutSeconds,
+      notification_channel_ids: data.notificationChannelIds,
     });
-    return response.data;
+    return toPlatform(monitor);
   },
 
-  deletePlatform: async (id: string): Promise<void> => {
-    await apiRequest<never>(`/v1/monitors/${id}`, {
-      method: 'DELETE',
-      authenticated: true,
-    });
-  },
+  deletePlatform: (id: string) => monitorsApi.remove(id),
 
-  assignClient: async (platformId: string, clientId: string | null): Promise<Platform> => {
-    const response = await apiRequest<ApiEnvelope<Platform>>(
-      `/v1/monitors/${platformId}`,
-      {
-        method: 'PATCH',
-        authenticated: true,
-        body: clientId !== null ? { project_id: clientId } : {},
-      }
-    );
-    return response.data;
+  pausePlatform: (id: string) => monitorsApi.pause(id),
+
+  resumePlatform: (id: string) => monitorsApi.resume(id),
+
+  /** Runs an on-demand check and returns a short human-readable result. */
+  testPlatform: async (id: string): Promise<{ ok: boolean; message: string }> => {
+    const result = await monitorsApi.test(id);
+    const ok = result.status === 'up';
+    return { ok, message: result.message || (ok ? 'The platform responded successfully.' : 'The platform did not respond as expected.') };
   },
 };

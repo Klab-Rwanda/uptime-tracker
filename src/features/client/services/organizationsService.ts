@@ -1,221 +1,121 @@
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, ApiEnvelope } from '../../../services/apiClient';
+
+export type OrganizationRole = 'owner' | 'admin' | 'editor' | 'viewer' | string;
 
 export interface Organization {
   id: string;
   name: string;
-  slug: string;
-  role: string;
+  slug: string | null;
+  role: OrganizationRole;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface OrganizationMember {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: OrganizationRole;
   created_at: string;
-  updated_at: string;
 }
 
-export interface CreateOrganizationData {
-  name: string;
-  slug: string;
+export interface OrganizationInvitation {
+  id: string;
+  organization_id: string;
+  email: string;
+  role: OrganizationRole;
+  status: string;
+  expires_at: string;
+  created_at: string;
 }
 
-interface ApiEnvelope<T> {
-  data: T;
-}
+const base = (organizationId: string) => `/v1/organizations/${encodeURIComponent(organizationId)}`;
 
 export const organizationsService = {
-  getOrganizations: async (): Promise<Organization[]> => {
-    const response = await apiRequest<ApiEnvelope<Organization[]>>(
-      '/v1/organizations',
-      { authenticated: true }
-    );
+  async getOrganizations(): Promise<Organization[]> {
+    const response = await apiRequest<ApiEnvelope<Organization[]>>('/v1/organizations');
     return response.data;
   },
 
-  getOrganization: async (organizationId: string): Promise<Organization> => {
-    const response = await apiRequest<ApiEnvelope<Organization>>(
-      `/v1/organizations/${organizationId}`,
-      { authenticated: true }
-    );
+  async getOrganization(organizationId: string): Promise<Organization> {
+    const response = await apiRequest<ApiEnvelope<Organization>>(base(organizationId));
     return response.data;
   },
 
-  createOrganization: async (data: CreateOrganizationData): Promise<Organization> => {
-    const response = await apiRequest<ApiEnvelope<Organization>>(
-      '/v1/organizations',
-      {
-        method: 'POST',
-        authenticated: true,
-        body: data,
-      }
-    );
+  async createOrganization(name: string): Promise<Organization> {
+    const response = await apiRequest<ApiEnvelope<Organization>>('/v1/organizations', {
+      method: 'POST',
+      body: { name },
+    });
     return response.data;
   },
 
-  updateOrganization: async (
-    organizationId: string,
-    data: Partial<CreateOrganizationData>,
-  ): Promise<Organization> => {
-    const response = await apiRequest<ApiEnvelope<Organization>>(
-      `/v1/organizations/${organizationId}`,
-      {
-        method: 'PATCH',
-        authenticated: true,
-        body: data,
-      }
-    );
+  async renameOrganization(organizationId: string, name: string): Promise<Organization> {
+    const response = await apiRequest<ApiEnvelope<Organization>>(base(organizationId), {
+      method: 'PATCH',
+      body: { name },
+    });
     return response.data;
   },
 
-  getMembers: async (organizationId: string): Promise<Array<{
-    user_id: string;
-    email: string;
-    full_name: string;
-    role: string;
-    created_at: string;
-  }>> => {
-    const response = await apiRequest<ApiEnvelope<Array<{
-      user_id: string;
-      email: string;
-      full_name: string;
-      role: string;
-      created_at: string;
-    }>>>(
-      `/v1/organizations/${organizationId}/members`,
-      { authenticated: true }
-    );
+  async getMembers(organizationId: string): Promise<OrganizationMember[]> {
+    const response = await apiRequest<ApiEnvelope<OrganizationMember[]>>(`${base(organizationId)}/members`);
     return response.data;
   },
 
-  inviteMember: async (
-    organizationId: string,
-    data: { email: string; role: string },
-  ): Promise<{
-    id: string;
-    organization_id: string;
-    email: string;
-    role: string;
-    status: string;
-    expires_at: string;
-    created_at: string;
-  }> => {
-    const response = await apiRequest<ApiEnvelope<{
-      id: string;
-      organization_id: string;
-      email: string;
-      role: string;
-      status: string;
-      expires_at: string;
-      created_at: string;
-    }>>(
-      `/v1/organizations/${organizationId}/members`,
-      {
-        method: 'POST',
-        authenticated: true,
-        body: data,
-      }
-    );
+  async removeMember(organizationId: string, memberUserId: string): Promise<void> {
+    await apiRequest(`${base(organizationId)}/members/${encodeURIComponent(memberUserId)}`, { method: 'DELETE' });
+  },
+
+  async leaveOrganization(organizationId: string): Promise<void> {
+    await apiRequest(`${base(organizationId)}/members/me`, { method: 'DELETE' });
+  },
+
+  async getInvitations(organizationId: string): Promise<OrganizationInvitation[]> {
+    const response = await apiRequest<ApiEnvelope<OrganizationInvitation[]>>(`${base(organizationId)}/invitations`);
     return response.data;
   },
 
-  getInvitations: async (organizationId: string): Promise<Array<{
-    id: string;
-    organization_id: string;
-    email: string;
-    role: string;
-    status: string;
-    invited_at: string;
-    expires_at: string;
-    created_at: string;
-  }>> => {
-    const response = await apiRequest<ApiEnvelope<Array<{
-      id: string;
-      organization_id: string;
-      email: string;
-      role: string;
-      status: string;
-      invited_at: string;
-      expires_at: string;
-      created_at: string;
-    }>>>(
-      `/v1/organizations/${organizationId}/invitations`,
-      { authenticated: true },
-    );
+  async inviteMember(organizationId: string, email: string, role: OrganizationRole): Promise<OrganizationInvitation> {
+    const response = await apiRequest<ApiEnvelope<OrganizationInvitation>>(`${base(organizationId)}/invitations`, {
+      method: 'POST',
+      body: { email, role },
+    });
     return response.data;
   },
 
-  cancelInvitation: async (
-    organizationId: string,
-    invitationId: string,
-  ): Promise<void> => {
-    await apiRequest<never>(
-      `/v1/organizations/${organizationId}/invitations/${invitationId}`,
-      {
-        method: 'DELETE',
-        authenticated: true,
-      },
-    );
+  async cancelInvitation(organizationId: string, invitationId: string): Promise<void> {
+    await apiRequest(`${base(organizationId)}/invitations/${encodeURIComponent(invitationId)}`, { method: 'DELETE' });
   },
 
-  removeMember: async (
-    organizationId: string,
-    memberUserId: string,
-  ): Promise<void> => {
-    await apiRequest<never>(
-      `/v1/organizations/${organizationId}/members/${memberUserId}`,
-      {
-        method: 'DELETE',
-        authenticated: true,
-      },
-    );
+  async transferOwnership(organizationId: string, userId: string): Promise<void> {
+    await apiRequest(`${base(organizationId)}/transfer-ownership`, {
+      method: 'POST',
+      body: { user_id: userId },
+    });
   },
 
-  leaveOrganization: async (organizationId: string): Promise<void> => {
-    await apiRequest<never>(
-      `/v1/organizations/${organizationId}/members/me`,
-      {
-        method: 'DELETE',
-        authenticated: true,
-      },
-    );
-  },
-
-  transferOwnership: async (
-    organizationId: string,
-    userId: string,
-  ): Promise<{ organization_id: string; new_owner_user_id: string }> => {
-    const response = await apiRequest<ApiEnvelope<{
-      organization_id: string;
-      new_owner_user_id: string;
-    }>>(
-      `/v1/organizations/${organizationId}/transfer-ownership`,
-      {
-        method: 'POST',
-        authenticated: true,
-        body: { user_id: userId },
-      },
-    );
-    return response.data;
-  },
-
-  acceptInvitation: async (token: string): Promise<{
-    id: string;
-    organization_id: string;
-    email: string;
-    role: string;
-    status: string;
-    accepted_at: string;
-  }> => {
-    const response = await apiRequest<ApiEnvelope<{
-      id: string;
-      organization_id: string;
-      email: string;
-      role: string;
-      status: string;
-      accepted_at: string;
-    }>>(
+  async acceptInvitation(token: string): Promise<{ organization_id: string; organization_name: string; role: string }> {
+    const response = await apiRequest<ApiEnvelope<{ organization_id: string; organization_name: string; role: string }>>(
       '/v1/organizations/invitations/accept',
-      {
-        method: 'POST',
-        authenticated: true,
-        body: { token },
-      },
+      { method: 'POST', body: { token } },
     );
     return response.data;
   },
 };
+
+export const ROLE_LABELS: Record<string, string> = {
+  owner: 'Owner',
+  admin: 'Administrator',
+  editor: 'Editor',
+  viewer: 'Viewer',
+};
+
+export const roleLabel = (role: string | null | undefined): string =>
+  role ? ROLE_LABELS[role.toLowerCase()] ?? role.charAt(0).toUpperCase() + role.slice(1) : '';
+
+export const canManageOrganization = (role: string | null | undefined) =>
+  role === 'owner' || role === 'admin';
+
+export const canEdit = (role: string | null | undefined) =>
+  role === 'owner' || role === 'admin' || role === 'editor';

@@ -1,62 +1,55 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useApiData } from '../../../hooks/useApiData';
 import { incidentsService, logsService } from '../services/logsIncidentsService';
-import { Incident, Log } from '../types/logsIncidents.types';
+import type { IncidentDetail, Log } from '../types/logsIncidents.types';
 
-/**
- * Hook for managing a single incident and its related logs.
- */
+interface IncidentWithLogs {
+  incident: IncidentDetail;
+  relatedLogs: Log[];
+}
+
+/** A single incident with its timeline and the checks around it. */
 export const useIncident = (incidentId: string) => {
-  const [incident, setIncident] = useState<Incident | null>(null);
-  const [relatedLogs, setRelatedLogs] = useState<Log[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const { data, reload, ...rest } = useApiData<IncidentWithLogs>(
+    async () => {
+      const incident = await incidentsService.getIncidentById(incidentId);
+      // Checks from 15 minutes before the incident until it recovered (or now).
+      const since = new Date(new Date(incident.startTime).getTime() - 15 * 60_000).toISOString();
+      const until = incident.recoveryTime ?? undefined;
+      const relatedLogs = await logsService
+        .getLogsForPlatform(incident.platformId, since, until, incident.platformName)
+        .catch(() => [] as Log[]);
+      return { incident, relatedLogs };
+    },
+    [incidentId],
+    { enabled: Boolean(incidentId), errorMessage: 'We could not load this incident. Please try again.' },
+  );
 
-  const fetchIncident = useCallback(async () => {
-    if (!incidentId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await incidentsService.getIncidentById(incidentId);
-      setIncident(data);
-      // Load logs related to the affected platform
-      const logsResponse = await logsService.getLogs({
-        platformId: data.platformId,
-        limit: 50,
-      });
-      setRelatedLogs(logsResponse.data);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Failed to load incident'));
-    } finally {
-      setLoading(false);
-    }
-  }, [incidentId]);
-
-  useEffect(() => {
-    fetchIncident();
-  }, [fetchIncident]);
-
-  const refetch = useCallback(() => {
-    fetchIncident();
-  }, [fetchIncident]);
+  const acknowledge = useCallback(async () => {
+    await incidentsService.acknowledgeIncident(incidentId);
+    await reload();
+  }, [incidentId, reload]);
 
   const resolve = useCallback(async () => {
-    if (!incident) return;
-    try {
-      const updated = await incidentsService.resolveIncident(incidentId);
-      setIncident(updated);
-      return updated;
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Failed to resolve incident'));
-      throw err;
-    }
-  }, [incident, incidentId]);
+    await incidentsService.resolveIncident(incidentId);
+    await reload();
+  }, [incidentId, reload]);
+
+  const addNote = useCallback(
+    async (note: string) => {
+      await incidentsService.addNote(incidentId, note);
+      await reload();
+    },
+    [incidentId, reload],
+  );
 
   return {
-    incident,
-    relatedLogs,
-    loading,
-    error,
-    refetch,
+    incident: data?.incident ?? null,
+    relatedLogs: data?.relatedLogs ?? [],
+    reload,
+    acknowledge,
     resolve,
+    addNote,
+    ...rest,
   };
 };

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, AlertCircle, Mail } from 'lucide-react';
 import { authService } from '../services/authService';
+import { getUserMessage, UserFacingError } from '../../../services/apiClient';
 
 export const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
@@ -22,13 +23,13 @@ export const ForgotPasswordPage = () => {
         setCodeSent(true);
       } else {
         if (!/^\d{6}$/.test(code)) {
-          throw new Error('Enter the 6-digit code from your email.');
+          throw new UserFacingError('Enter the 6-digit code from your email.');
         }
         await authService.resetPassword(email.trim(), code, newPassword);
         setComplete(true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Password recovery failed.');
+      setError(getUserMessage(err, 'We could not reset your password. Please try again.'));
     } finally {
       setLoading(false);
     }

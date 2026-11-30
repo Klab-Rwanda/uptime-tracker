@@ -1,4 +1,4 @@
-import { apiRequest, saveAuthTokens, TokenData } from '../../../services/apiClient';
+import { apiRequest, saveAuthTokens, TokenData, UserFacingError } from '../../../services/apiClient';
 import { AuthSession, AuthUser, LoginCredentials, RegisterData } from '../types/auth.types';
 
 const AUTH_STORAGE_KEY = 'uptime_auth';
@@ -25,7 +25,7 @@ const toAuthUser = (value: unknown): AuthUser => {
     typeof candidate.email !== 'string' ||
     typeof candidate.full_name !== 'string'
   ) {
-    throw new Error('The API returned an invalid user profile.');
+    throw new UserFacingError('We could not load your profile. Please try signing in again.');
   }
 
   const user: ApiUser = {
@@ -86,10 +86,10 @@ export const authService = {
 
   register: async (data: RegisterData): Promise<void> => {
     if (data.password !== data.confirmPassword) {
-      throw new Error('Passwords do not match.');
+      throw new UserFacingError('Passwords do not match.');
     }
     if (data.password.length < 12) {
-      throw new Error('Password must be at least 12 characters.');
+      throw new UserFacingError('Password must be at least 12 characters.');
     }
 
     await apiRequest('/v1/auth/register', {
@@ -111,6 +111,14 @@ export const authService = {
     });
   },
 
+  resendVerification: async (email: string): Promise<void> => {
+    await apiRequest('/v1/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
+      authenticated: false,
+    });
+  },
+
   requestPasswordReset: async (email: string): Promise<void> => {
     await apiRequest('/v1/auth/forgot-password', {
       method: 'POST',
@@ -121,7 +129,7 @@ export const authService = {
 
   resetPassword: async (email: string, code: string, newPassword: string): Promise<void> => {
     if (newPassword.length < 12) {
-      throw new Error('Password must be at least 12 characters.');
+      throw new UserFacingError('Password must be at least 12 characters.');
     }
 
     await apiRequest('/v1/auth/reset-password', {

@@ -1,260 +1,432 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Activity, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Activity, Eye, EyeOff, AlertCircle, CheckCircle2, Circle, Mail, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { authService } from '../services/authService';
+import { getUserMessage } from '../../../services/apiClient';
+
+const MIN_PASSWORD_LENGTH = 12;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type Step = 'details' | 'verify' | 'done';
+type FieldErrors = Partial<Record<'fullName' | 'email' | 'password' | 'confirmPassword', string>>;
+
+const inputClass = (hasError: boolean) =>
+  `block w-full rounded-md border bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:ring-2 ${
+    hasError
+      ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+      : 'border-gray-300 focus:border-indigo-500 focus:ring-indigo-100'
+  }`;
+
+const Spinner = () => (
+  <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+  </svg>
+);
+
+const Field = ({
+  id,
+  label,
+  error,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) => (
+  <div>
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-800">
+      {label}
+    </label>
+    {children}
+    {error ? (
+      <p id={`${id}-error`} className="mt-1.5 text-xs text-red-600">
+        {error}
+      </p>
+    ) : (
+      hint
+    )}
+  </div>
+);
+
+const PasswordInput = ({
+  id,
+  value,
+  onChange,
+  hasError,
+  autoComplete,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  hasError: boolean;
+  autoComplete: string;
+}) => {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="••••••••••••"
+        aria-invalid={hasError}
+        aria-describedby={hasError ? `${id}-error` : undefined}
+        className={`${inputClass(hasError)} pr-10`}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-gray-400 transition-colors hover:text-gray-600"
+      >
+        {visible ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+      </button>
+    </div>
+  );
+};
+
+const Requirement = ({ met, children }: { met: boolean; children: ReactNode }) => (
+  <li className={`flex items-center gap-1.5 text-xs ${met ? 'text-green-700' : 'text-gray-500'}`}>
+    {met ? <CheckCircle2 size={13} strokeWidth={2} /> : <Circle size={13} strokeWidth={1.5} />}
+    {children}
+  </li>
+);
+
+const Alert = ({ tone, children }: { tone: 'error' | 'success'; children: ReactNode }) => {
+  const styles =
+    tone === 'error'
+      ? 'border-red-100 bg-red-50 text-red-700'
+      : 'border-green-200 bg-green-50 text-green-800';
+  const Icon = tone === 'error' ? AlertCircle : CheckCircle2;
+  return (
+    <div
+      className={`mb-6 flex items-start gap-2 rounded-md border px-3 py-2.5 text-sm ${styles}`}
+      role={tone === 'error' ? 'alert' : 'status'}
+    >
+      <Icon size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+      <p>{children}</p>
+    </div>
+  );
+};
 
 export const SignUpPage = () => {
   const navigate = useNavigate();
-  const { register, verifyEmail, isLoading, isAuthenticated, error } = useAuth();
+  const { register, verifyEmail, isLoading: authLoading, isAuthenticated, clearError } = useAuth();
 
+  const [step, setStep] = useState<Step>('details');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [registrationMessage, setRegistrationMessage] = useState<string | null>(null);
-  const [registrationSent, setRegistrationSent] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
 
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
+    clearError();
+  }, [clearError]);
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
       navigate('/', { replace: true });
     }
-  }, [isLoading, isAuthenticated, navigate]);
+  }, [authLoading, isAuthenticated, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const passwordLongEnough = password.length >= MIN_PASSWORD_LENGTH;
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+
+  const clearFieldError = (field: keyof FieldErrors) =>
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+
+  const validate = (): FieldErrors => {
+    const errors: FieldErrors = {};
+    if (!fullName.trim()) errors.fullName = 'Full name is required.';
+    if (!email.trim()) errors.email = 'Email is required.';
+    else if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Enter a valid email address.';
+    if (!password) errors.password = 'Password is required.';
+    else if (!passwordLongEnough) errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+    if (!confirmPassword) errors.confirmPassword = 'Please confirm your password.';
+    else if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+    return errors;
+  };
+
+  const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
-    setSubmitError(null);
-    setRegistrationMessage(null);
-    setRegistrationSent(false);
+    setFormError(null);
+    setNotice(null);
 
-    if (!fullName.trim()) {
-      setSubmitError('Full name is required.');
-      return;
-    }
-    if (!email.trim()) {
-      setSubmitError('Email is required.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setSubmitError('Please enter a valid email address.');
-      return;
-    }
-    if (!password) {
-      setSubmitError('Password is required.');
-      return;
-    }
-    if (password.length < 12) {
-      setSubmitError('Password must be at least 12 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setSubmitError('Passwords do not match.');
-      return;
-    }
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setSubmitting(true);
     try {
-      await register({
-        fullName: fullName.trim(),
-        email: email.trim(),
-        password,
-        confirmPassword,
-      });
-      setRegistrationSent(true);
-      setRegistrationMessage('Enter the 6-digit verification code sent to your email.');
+      await register({ fullName: fullName.trim(), email: email.trim(), password, confirmPassword });
+      setStep('verify');
+      setVerificationCode('');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
-      setSubmitError(message);
+      setFormError(getUserMessage(err, 'We could not create your account. Please try again.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleVerifyEmail = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSubmitError(null);
+  const handleVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setNotice(null);
+
     if (!/^\d{6}$/.test(verificationCode)) {
-      setSubmitError('Enter the 6-digit verification code from your email.');
+      setFormError('Enter the 6-digit code from your email.');
       return;
     }
 
+    setSubmitting(true);
     try {
       await verifyEmail(email.trim(), verificationCode);
-      setRegistrationSent(false);
-      setRegistrationMessage('Email verified. You can now sign in.');
+      setStep('done');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Email verification failed.';
-      setSubmitError(message);
+      setFormError(getUserMessage(err, 'We could not verify your email. Please try again.'));
+    } finally {
+      setSubmitting(false);
     }
+  };
+
+  const handleResend = async () => {
+    setFormError(null);
+    setNotice(null);
+    setResending(true);
+    try {
+      await authService.resendVerification(email.trim());
+      setNotice('A new code is on its way. Check your inbox.');
+    } catch (err) {
+      setFormError(getUserMessage(err, 'We could not resend the code. Please try again.'));
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const backToDetails = () => {
+    setStep('details');
+    setFormError(null);
+    setNotice(null);
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 sm:px-6 lg:px-8 pb-20">
-      <div className="w-full max-w-[384px] mt-10">
-        <div className="flex items-center gap-2 mb-8">
-          <div className="w-8 h-8 rounded flex items-center justify-center text-blue-800">
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+      <div className="w-full max-w-[400px]">
+        <div className="mb-8 flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded text-blue-800">
             <Activity size={20} strokeWidth={2} />
           </div>
-          <span className="font-bold text-gray-900 text-lg tracking-tight">
-            PulseMonitor
-          </span>
+          <span className="text-lg font-bold tracking-tight text-gray-900">PulseMonitor</span>
         </div>
 
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">
-            Create your account
-          </h1>
-          <p className="text-sm text-gray-500">
-            Create an account to start monitoring your platforms.
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+          {step === 'details' && (
+            <>
+              <div className="mb-6">
+                <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
+                <p className="mt-1.5 text-sm text-gray-500">Start monitoring your platforms in minutes.</p>
+              </div>
+
+              {formError && <Alert tone="error">{formError}</Alert>}
+
+              <form onSubmit={handleRegister} noValidate className="space-y-4">
+                <Field id="full-name" label="Full name" error={fieldErrors.fullName}>
+                  <input
+                    id="full-name"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      clearFieldError('fullName');
+                    }}
+                    placeholder="Jane Doe"
+                    aria-invalid={!!fieldErrors.fullName}
+                    aria-describedby={fieldErrors.fullName ? 'full-name-error' : undefined}
+                    className={inputClass(!!fieldErrors.fullName)}
+                  />
+                </Field>
+
+                <Field id="email" label="Work email" error={fieldErrors.email}>
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError('email');
+                    }}
+                    placeholder="you@company.com"
+                    aria-invalid={!!fieldErrors.email}
+                    aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+                    className={inputClass(!!fieldErrors.email)}
+                  />
+                </Field>
+
+                <Field
+                  id="password"
+                  label="Password"
+                  error={fieldErrors.password}
+                  hint={
+                    <ul className="mt-2 space-y-1">
+                      <Requirement met={passwordLongEnough}>
+                        At least {MIN_PASSWORD_LENGTH} characters
+                      </Requirement>
+                    </ul>
+                  }
+                >
+                  <PasswordInput
+                    id="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(value) => {
+                      setPassword(value);
+                      clearFieldError('password');
+                    }}
+                    hasError={!!fieldErrors.password}
+                  />
+                </Field>
+
+                <Field
+                  id="confirm-password"
+                  label="Confirm password"
+                  error={fieldErrors.confirmPassword}
+                  hint={
+                    confirmPassword && (
+                      <ul className="mt-2">
+                        <Requirement met={passwordsMatch}>
+                          {passwordsMatch ? 'Passwords match' : 'Passwords must match'}
+                        </Requirement>
+                      </ul>
+                    )
+                  }
+                >
+                  <PasswordInput
+                    id="confirm-password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(value) => {
+                      setConfirmPassword(value);
+                      clearFieldError('confirmPassword');
+                    }}
+                    hasError={!!fieldErrors.confirmPassword}
+                  />
+                </Field>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting && <Spinner />}
+                  {submitting ? 'Creating account…' : 'Create account'}
+                </button>
+              </form>
+            </>
+          )}
+
+          {step === 'verify' && (
+            <>
+              <div className="mb-6">
+                <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                  <Mail size={18} strokeWidth={1.75} />
+                </div>
+                <h1 className="text-2xl font-bold text-gray-900">Check your email</h1>
+                <p className="mt-1.5 text-sm text-gray-500">
+                  We sent a 6-digit code to <span className="font-medium text-gray-800">{email.trim()}</span>.
+                </p>
+              </div>
+
+              {formError && <Alert tone="error">{formError}</Alert>}
+              {notice && <Alert tone="success">{notice}</Alert>}
+
+              <form onSubmit={handleVerify} noValidate className="space-y-4">
+                <Field id="verification-code" label="Verification code">
+                  <input
+                    id="verification-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="000000"
+                    className={`${inputClass(false)} text-center font-mono text-lg tracking-[0.5em]`}
+                  />
+                </Field>
+
+                <button
+                  type="submit"
+                  disabled={submitting || verificationCode.length !== 6}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting && <Spinner />}
+                  {submitting ? 'Verifying…' : 'Verify email'}
+                </button>
+              </form>
+
+              <div className="mt-5 flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={backToDetails}
+                  className="inline-flex items-center gap-1 text-gray-500 transition-colors hover:text-gray-800"
+                >
+                  <ArrowLeft size={14} strokeWidth={1.75} />
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resending}
+                  className="font-medium text-indigo-600 transition-colors hover:text-indigo-500 disabled:opacity-60"
+                >
+                  {resending ? 'Sending…' : 'Resend code'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 'done' && (
+            <div className="text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-green-600">
+                <CheckCircle2 size={24} strokeWidth={1.75} />
+              </div>
+              <h1 className="text-2xl font-bold text-gray-900">You're all set</h1>
+              <p className="mt-1.5 text-sm text-gray-500">Your email is verified. Sign in to get started.</p>
+              <Link
+                to="/login"
+                className="mt-6 inline-flex w-full items-center justify-center rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700"
+              >
+                Continue to sign in
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {step !== 'done' && (
+          <p className="mt-6 text-center text-sm text-gray-500">
+            Already have an account?{' '}
+            <Link to="/login" className="font-semibold text-blue-800 transition-colors hover:text-blue-700">
+              Sign in
+            </Link>
           </p>
-        </div>
-
-        {registrationMessage && (
-          <div className="mb-6 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-            {registrationMessage}{' '}
-            {!registrationSent && (
-              <a href="/login" className="font-semibold text-indigo-700 hover:text-indigo-600">
-                Sign in
-              </a>
-            )}
-          </div>
         )}
-
-        {(error || submitError) && (
-          <div className="mb-6 flex items-start gap-2 px-3 py-2 rounded bg-red-50 border border-red-100" role="alert">
-            <AlertCircle size={14} strokeWidth={1.5} className="text-red-600 shrink-0 mt-0.5" />
-            <p className="text-sm text-red-700">{error || submitError || ''}</p>
-          </div>
-        )}
-        {registrationSent ? (
-          <form onSubmit={handleVerifyEmail} className="space-y-5">
-            <div>
-              <label htmlFor="verification-code" className="mb-2 block text-sm font-medium text-gray-800">
-                Verification code
-              </label>
-              <input
-                id="verification-code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={verificationCode}
-                onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, ''))}
-                placeholder="6-digit code"
-                className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoading ? 'Verifying…' : 'Verify email'}
-            </button>
-          </form>
-        ) : (
-<form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="full-name" className="block text-sm font-medium text-gray-800 mb-3">
-              Full name
-            </label>
-            <input
-              id="full-name"
-              type="text"
-              autoComplete="name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="John Doe"
-              className="block w-full pl-3 pr-3 py-2 border border-gray-300 rounded-md text-sm leading-5 bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-            />
-          </div>
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-              Email address
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              className="block w-full pl-3 pr-3 py-2 border border-gray-300 rounded-md text-sm leading-5 bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-            />
-          </div>
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-800 mb-2">
-              Password
-            </label>
-            <div className="flex">
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="block w-full pl-3 pr-3 py-2 border border-gray-300 rounded-md text-sm leading-5 bg-white text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label="Toggle password visibility"
-              className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 transition-colors"
-            >
-              {showPassword ? (
-                <EyeOff size={16} strokeWidth={1.5} />
-              ) : (
-                <Eye size={16} strokeWidth={1.5} />
-              )}
-            </button>
-          </div>
-
-          <div>
-            <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-800">
-              Confirm password
-            </label>
-            <input
-              id="confirm-password"
-              type={showConfirmPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••"
-              className="block w-full pl-3 pr-3 py-2 border border-gray-300 rounded-md text-sm leading-5 bg-white text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full inline-flex items-center gap-2 justify-center py-2.5 px-4 border border-transparent shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors rounded-md"
-          >
-            {isLoading ? (
-              <>
-                <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                Creating account...
-              </>
-            ) : (
-              <span>Create account</span>
-            )}
-          </button>
-        </form>
-        )}
-
-        <div className="mt-8 text-center text-sm font-bold text-blue-500">
-          Already have an account?{' '}
-          <a
-            href="/login"
-            className="font-bold text-blue-500 hover:text-blue-800 transition-colors"
-          >
-            Sign in
-          </a>
-        </div>
       </div>
     </div>
   );

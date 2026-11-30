@@ -15,9 +15,10 @@
   line-height: 1.5;
   font-weight: 400;
 
-  color-scheme: light dark;
-  color: rgba(0, 0, 0, 0.87);
-  background-color: #ffffff;
+  /* Native controls (scrollbars, date pickers) follow the app theme, not the OS. */
+  color-scheme: light;
+  color: #111827;
+  background-color: #f9fafb;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -31,22 +32,16 @@
   background-color: #111827;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-.dark a {
-  color: #818cf8;
-}
-a:hover {
-  color: #535bf2;
-}
-.dark a:hover {
-  color: #a5b4fc;
+/* Smooth the switch between themes. */
+body,
+body * {
+  transition-property: background-color, border-color;
+  transition-duration: 150ms;
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+@media (prefers-reduced-motion: reduce) {
+  body,
+  body * {
+    transition: none;
+  }
 }

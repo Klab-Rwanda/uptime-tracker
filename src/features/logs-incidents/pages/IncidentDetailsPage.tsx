@@ -1,176 +1,201 @@
-import { useParams } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Eye, MessageSquare, RefreshCw } from 'lucide-react';
 import { useIncident } from '../hooks/useIncident';
-import { formatDateTime, formatDuration } from '../utils/logsIncidents.utils';
+import { formatDateTime, formatDuration, timelineEventLabel } from '../utils/logsIncidents.utils';
 import { IncidentStatusBadge } from '../components/IncidentStatusBadge';
-import { LogSeverityBadge } from '../components/LogSeverityBadge';
 import { LogTable } from '../components/LogTable';
+import { useOrganization } from '../../../contexts/OrganizationContext';
+import { canEdit } from '../../client/services/organizationsService';
+import { getUserMessage } from '../../../services/apiClient';
+import { EmptyState, ErrorState, InlineAlert, LoadingState } from '../../../components/ui/Feedback';
+import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
 
-/**
- * Incident details page.
- * Displays incident details, affected platform link, timing, duration, status,
- * and related logs for the affected platform.
- */
+const Stat = ({ label, value }: { label: string; value: string }) => (
+  <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
+    <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{label}</p>
+    <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">{value}</p>
+  </div>
+);
+
 export const IncidentDetailsPage = () => {
-  const { incidentId } = useParams<{ incidentId: string }>();
-  const {
-    incident,
-    relatedLogs,
-    loading,
-    error,
-    refetch,
-    resolve,
-  } = useIncident(incidentId ?? '');
+  const { incidentId = '' } = useParams<{ incidentId: string }>();
+  const { role } = useOrganization();
+  const canAct = canEdit(role);
+  const { incident, relatedLogs, loading, refreshing, error, reload, acknowledge, resolve, addNote } = useIncident(incidentId);
 
-  if (loading) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [note, setNote] = useState('');
+
+  if (loading) return <LoadingState label="Loading incident…" />;
+
+  if (error && !incident) {
     return (
-      <div className="max-w-3xl mx-auto py-8 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-800">
-        <div className="bg-white dark:bg-gray-800 shadow rounded-lg border border-gray-200 dark:border-gray-700 p-8 text-center">
-          <p className="text-sm text-gray-500 dark:text-gray-400">Loading incident details...</p>
-        </div>
+      <div className="mx-auto max-w-3xl px-4 py-8">
+        <ErrorState
+          title="Incident unavailable"
+          message={error}
+          onRetry={() => void reload()}
+          action={
+            <Link to="/incidents" className={buttonClasses.secondary}>
+              Back to incidents
+            </Link>
+          }
+        />
       </div>
     );
   }
+  if (!incident) return null;
 
-  if (error) {
-    return (
-      <div className="max-w-3xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        <div className="bg-white shadow rounded-lg border border-gray-200 p-8 text-center">
-          <p className="text-sm text-red-600">{error.message}</p>
-          <button
-            onClick={refetch}
-            className="mt-2 text-sm text-indigo-600 hover:text-indigo-500"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!incident) {
-    return (
-      <div className="max-w-3xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        <div className="bg-white shadow rounded-lg border border-gray-200 p-8 text-center">
-          <p className="text-sm text-gray-500">Incident not found.</p>
-        </div>
-      </div>
-    );
-  }
-
-  const handleResolve = async () => {
-    if (window.confirm('Mark this incident as resolved?')) {
-      try {
-        await resolve();
-      } catch {
-        // Error surfaced by hook state
-      }
+  const run = async (key: string, action: () => Promise<void>, success: string, failure: string) => {
+    setBusy(key);
+    setNotice(null);
+    try {
+      await action();
+      setNotice({ tone: 'success', text: success });
+      return true;
+    } catch (err) {
+      setNotice({ tone: 'error', text: getUserMessage(err, failure) });
+      return false;
+    } finally {
+      setBusy(null);
     }
   };
+
+  const handleNote = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!note.trim()) return;
+    const ok = await run('note', () => addNote(note), 'Note added.', 'We could not add your note. Please try again.');
+    if (ok) setNote('');
+  };
+
   return (
-    <div className="max-w-3xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <button
-          onClick={() => (window.location.href = '/incidents')}
-          className="text-sm text-indigo-600 hover:text-indigo-500 mb-3"
-        >
-          ← Back to incidents
-        </button>
-        <h1 className="text-2xl font-bold text-gray-900">{incident.title}</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          {incident.platformName || `Platform #${incident.platformId}`}
-        </p>
-      </div>
-
-      <div className="bg-white shadow rounded-lg border border-gray-200 p-6 space-y-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <IncidentStatusBadge status={incident.status} />
-          {incident.severity && (
-            <LogSeverityBadge level={incident.severity} />
-          )}
-          <span className="text-sm text-gray-500">
-            Affected platform:{' '}
-            <button
-              onClick={() =>
-                (window.location.href = `/platforms/${incident.platformId}`)
-              }
-              className="text-indigo-600 hover:text-indigo-500 underline"
-            >
-              {incident.platformName || `Platform #${incident.platformId}`}
-            </button>
-          </span>
-        </div>
-
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
         <div>
-          <h2 className="text-sm font-medium text-gray-500 mb-2">Description</h2>
-          <p className="text-sm text-gray-900">{incident.description}</p>
+          <Link to="/incidents" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
+            <ArrowLeft size={14} />
+            Incidents
+          </Link>
+          <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{incident.title}</h1>
+                <IncidentStatusBadge status={incident.status} />
+              </div>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Affected platform:{' '}
+                <Link to={`/platforms/${incident.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                  {incident.platformName ?? 'View platform'}
+                </Link>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
+                <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+                Refresh
+              </button>
+              {canAct && incident.status === 'open' && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  className={buttonClasses.secondary}
+                  onClick={() =>
+                    void run('ack', acknowledge, 'Incident acknowledged.', 'We could not acknowledge this incident. Please try again.')
+                  }
+                >
+                  <Eye size={15} />
+                  {busy === 'ack' ? 'Acknowledging…' : 'Acknowledge'}
+                </button>
+              )}
+              {canAct && incident.status !== 'resolved' && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  className={buttonClasses.primary}
+                  onClick={() => {
+                    if (!window.confirm('Mark this incident as resolved?')) return;
+                    void run('resolve', resolve, 'Incident resolved.', 'We could not resolve this incident. Please try again.');
+                  }}
+                >
+                  <CheckCircle2 size={15} />
+                  {busy === 'resolve' ? 'Resolving…' : 'Mark resolved'}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Start Time
-            </h3>
-            <p className="mt-1 text-sm text-gray-900">
-              {formatDateTime(incident.startTime)}
-            </p>
-          </div>
-          <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Recovery Time
-            </h3>
-            <p className="mt-1 text-sm text-gray-900">
-              {incident.recoveryTime ? formatDateTime(incident.recoveryTime) : '—'}
-            </p>
-          </div>
-          <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Duration
-            </h3>
-            <p className="mt-1 text-sm text-gray-900">
-              {incident.duration !== null && incident.duration !== undefined
-                ? formatDuration(incident.duration)
-                : '—'}
-            </p>
-          </div>
-          <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Status
-            </h3>
-            <p className="mt-1 text-sm text-gray-900 capitalize">
-              {incident.status}
-            </p>
-          </div>
-        </div>
+        {notice && (
+          <InlineAlert tone={notice.tone} onDismiss={() => setNotice(null)}>
+            {notice.text}
+          </InlineAlert>
+        )}
+        {error && <InlineAlert tone="error">{error}</InlineAlert>}
 
-        <div className="border-t border-gray-200 pt-4 flex gap-3">
-          {incident.status !== 'resolved' && (
-            <button
-              onClick={handleResolve}
-              className="inline-flex items-center px-4 py-2.5 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
-            >
-              Mark as Resolved
-            </button>
+        <section className={`${cardClass} space-y-5 p-6`}>
+          {incident.cause && (
+            <div>
+              <h2 className="text-sm font-medium text-gray-500 dark:text-gray-400">Cause</h2>
+              <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">{incident.cause}</p>
+            </div>
           )}
-          <button
-            onClick={refetch}
-            className="inline-flex items-center px-4 py-2.5 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 transition-colors"
-          >
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {relatedLogs.length > 0 && (
-        <div className="mt-8 bg-white shadow rounded-lg border border-gray-200">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <h2 className="text-sm font-semibold text-gray-900">
-              Related Logs (Affected Platform)
-            </h2>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Stat label="Started" value={formatDateTime(incident.startTime)} />
+            <Stat label="Acknowledged" value={incident.acknowledgedTime ? formatDateTime(incident.acknowledgedTime) : '—'} />
+            <Stat label="Resolved" value={incident.recoveryTime ? formatDateTime(incident.recoveryTime) : 'Ongoing'} />
+            <Stat label="Duration" value={formatDuration(incident.duration)} />
           </div>
-          <LogTable logs={relatedLogs} />
-        </div>
-      )}
+        </section>
+
+        <section className={`${cardClass} p-6`}>
+          <h2 className="mb-4 text-base font-semibold text-gray-900 dark:text-white">Timeline</h2>
+          {incident.timeline.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">No activity recorded yet.</p>
+          ) : (
+            <ol className="relative space-y-4 border-l border-gray-200 pl-5 dark:border-gray-700">
+              {incident.timeline.map((event) => (
+                <li key={event.id} className="relative">
+                  <span className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full bg-indigo-500 ring-4 ring-white dark:ring-gray-800" />
+                  <p className="text-sm font-medium text-gray-900 dark:text-white">{timelineEventLabel(event.type)}</p>
+                  {event.message && <p className="mt-0.5 whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300">{event.message}</p>}
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{formatDateTime(event.createdAt)}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {canAct && (
+            <form onSubmit={handleNote} className="mt-6 flex flex-col gap-2 sm:flex-row">
+              <label htmlFor="incident-note" className="sr-only">
+                Add a note
+              </label>
+              <input
+                id="incident-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Add a note for your team, e.g. what you've tried"
+                className={`${inputClass} flex-1`}
+                maxLength={2000}
+              />
+              <button type="submit" disabled={busy !== null || !note.trim()} className={buttonClasses.secondary}>
+                <MessageSquare size={15} />
+                {busy === 'note' ? 'Adding…' : 'Add note'}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <section className={`${cardClass} p-6`}>
+          <h2 className="mb-4 text-base font-semibold text-gray-900 dark:text-white">Checks around this incident</h2>
+          {relatedLogs.length === 0 ? (
+            <EmptyState title="No checks found for this period" />
+          ) : (
+            <LogTable logs={relatedLogs} showPlatform={false} />
+          )}
+        </section>
+      </div>
     </div>
   );
 };
-

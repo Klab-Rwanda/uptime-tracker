@@ -1,19 +1,17 @@
+import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { NotificationPreferences } from '../components/NotificationPreferences';
+import { PageHeader } from '../../../components/ui/Feedback';
 
-/**
- * Notification preferences page.
- * Allows users to configure global and per-platform notification settings.
- */
-export const NotificationsPreferencesPage = () => {
-  return (
-    <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Notification Preferences</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Configure how you receive notifications.
-        </p>
-      </div>
+export const NotificationsPreferencesPage = () => (
+  <div className="px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-3xl">
+      <Link to="/notifications" className="mb-2 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
+        <ArrowLeft size={14} />
+        Notifications
+      </Link>
+      <PageHeader title="Alert channels" description="Choose how your team is told about outages." />
       <NotificationPreferences />
     </div>
-  );
-};
+  </div>
+);
