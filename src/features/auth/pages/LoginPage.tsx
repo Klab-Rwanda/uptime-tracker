@@ -1,11 +1,18 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Activity, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { getUserMessage } from '../../../services/apiClient';
 
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const { login, isLoading, isAuthenticated, error } = useAuth();
+  const { login, isLoading, isAuthenticated, clearError } = useAuth();
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get('expired') === '1';
+
+  useEffect(() => {
+    clearError();
+  }, [clearError]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,8 +45,7 @@ export const LoginPage = () => {
       await login({ email: email.trim(), password });
       navigate('/', { replace: true });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Login failed. Please try again.';
-      setSubmitError(message);
+      setSubmitError(getUserMessage(err, 'We could not sign you in. Please try again.'));
     }
   };
 
@@ -81,13 +87,19 @@ export const LoginPage = () => {
           </p>
         </div>
 
-        {(error || submitError) && (
+        {sessionExpired && !submitError && (
+          <div className='mb-6 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800' role='status'>
+            Your session has expired. Please sign in again.
+          </div>
+        )}
+
+        {submitError && (
           <div
             className='mb-6 flex items-start gap-2 px-3 py-2 rounded bg-red-50 border border-red-100'
             role='alert'
           >
             <AlertCircle size={14} strokeWidth={1.5} className='text-red-600 shrink-0 mt-0.5' />
-            <p className='text-sm text-red-700'>{error || submitError || ''}</p>
+            <p className='text-sm text-red-700'>{submitError}</p>
           </div>
         )}
 

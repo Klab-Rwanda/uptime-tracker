@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import { authService } from '../features/auth/services/authService';
+import { getUserMessage } from '../services/apiClient';
 import type { AuthUser, AuthState, LoginCredentials, RegisterData } from '../features/auth/types/auth.types';
 
 export type UserRole = 'Workspace owner' | 'Administrator' | 'Operator' | 'Viewer';
@@ -60,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error: null,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Login failed.';
+      const message = getUserMessage(error, 'We could not sign you in. Please try again.');
       setState((prev: AuthState) => ({ ...prev, isLoading: false, error: message }));
       throw error;
     }
@@ -77,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error: null,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Registration failed.';
+      const message = getUserMessage(error, 'We could not create your account. Please try again.');
       setState((prev) => ({ ...prev, isLoading: false, error: message }));
       throw error;
     }
@@ -89,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authService.verifyEmail(email, code);
       setState((prev) => ({ ...prev, isLoading: false, error: null }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Email verification failed.';
+      const message = getUserMessage(error, 'We could not verify your email. Please try again.');
       setState((prev) => ({ ...prev, isLoading: false, error: message }));
       throw error;
     }
@@ -100,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authService.logout();
     } catch (error) {
-      logoutError = error instanceof Error ? error.message : 'Sign out failed.';
+      logoutError = getUserMessage(error, 'You have been signed out.');
     }
     localStorage.removeItem('uptime_auth');
     setState({
