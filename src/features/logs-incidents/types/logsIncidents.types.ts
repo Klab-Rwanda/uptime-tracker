@@ -1,29 +1,27 @@
 /**
- * Logs and Incidents feature types.
- * Defines the backend API contracts for log entries and incident records.
+ * Logs are individual check results (heartbeats) recorded by the monitoring
+ * service. Incidents are opened automatically when a platform goes down.
  */
 
-/** Backend-defined log severity levels. Extensible as a plain string. */
-export type LogLevel = 'INFO' | 'WARNING' | 'ERROR' | 'DEBUG' | 'TRACE';
+export type LogLevel = 'INFO' | 'WARNING' | 'ERROR';
 
 export interface Log {
   id: string;
   timestamp: string;
-  platformId?: string | null;
-  platformName?: string | null;
+  platformId: string;
+  platformName: string | null;
   level: LogLevel;
+  result: 'up' | 'down' | 'pending';
   message: string;
-  status?: string | null;
-  errorDetails?: string | null;
-  createdAt: string;
+  responseTime: number | null;
 }
 
 export interface LogFilters {
   search?: string;
-  level?: LogLevel | 'all';
-  platformId?: string | null | 'all';
-  startDate?: string | null;
-  endDate?: string | null;
+  level?: LogLevel;
+  platformId?: string;
+  startDate?: string;
+  endDate?: string;
   page?: number;
   limit?: number;
 }
@@ -35,31 +33,41 @@ export interface LogListResponse {
   limit: number;
 }
 
-export type IncidentStatus = 'open' | 'investigating' | 'resolved' | 'closed';
-export type IncidentSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type IncidentStatus = 'open' | 'acknowledged' | 'resolved';
 
 export interface Incident {
   id: string;
   title: string;
-  description: string;
+  cause: string | null;
   platformId: string;
-  platformName?: string | null;
-  startTime: string;
-  recoveryTime?: string | null;
-  duration?: number | null; // in seconds
+  platformName: string | null;
   status: IncidentStatus;
-  severity?: IncidentSeverity | null;
+  startTime: string;
+  acknowledgedTime: string | null;
+  recoveryTime: string | null;
+  /** Seconds between start and recovery (or now, if still ongoing). */
+  duration: number;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface IncidentEvent {
+  id: string;
+  type: string;
+  message: string | null;
+  createdAt: string;
+}
+
+export interface IncidentDetail extends Incident {
+  timeline: IncidentEvent[];
+}
+
 export interface IncidentFilters {
   search?: string;
-  status?: IncidentStatus | 'all';
-  severity?: IncidentSeverity | 'all';
-  platformId?: string | null | 'all';
-  startDate?: string | null;
-  endDate?: string | null;
+  status?: IncidentStatus;
+  platformId?: string;
+  startDate?: string;
+  endDate?: string;
   page?: number;
   limit?: number;
 }
@@ -69,12 +77,4 @@ export interface IncidentListResponse {
   total: number;
   page: number;
   limit: number;
-}
-
-export interface IncidentFormData {
-  title: string;
-  description: string;
-  platformId: string;
-  status: IncidentStatus;
-  severity?: IncidentSeverity;
 }
