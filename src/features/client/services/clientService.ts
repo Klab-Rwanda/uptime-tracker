@@ -1,61 +1,64 @@
-import { apiRequest } from '../../../services/apiClient';
-import { Client, ClientFilters, ClientListResponse, ClientFormData } from '../types/client.types';
+import { requireOrganizationId } from '../../../services/organizationStore';
+import {
+  dashboardApi,
+  paginate,
+  projectsApi,
+  type ApiProject,
+  type ApiProjectSummary,
+} from '../../../services/monitoringApi';
+import type { Client, ClientFilters, ClientFormData, ClientListResponse } from '../types/client.types';
 
-interface ApiEnvelope<T> {
-  data: T;
-}
+const toClient = (project: ApiProject, summary?: ApiProjectSummary): Client => ({
+  id: project.id,
+  name: project.name,
+  createdAt: project.created_at ?? null,
+  updatedAt: project.updated_at ?? null,
+  platformCount: summary?.total_monitors ?? 0,
+  onlineCount: summary?.status_counts.up ?? 0,
+  offlineCount: summary?.status_counts.down ?? 0,
+});
 
-/**
- * Client API service.
- * Uses /v1/clients endpoints. NOTE: These endpoints are not yet documented
- * in the public API spec — they should be added to the backend or mapped
- * to the Organizations endpoints until then.
- */
+const loadSummaries = async (organizationId: string) => {
+  try {
+    const dashboard = await dashboardApi.get(organizationId, 1);
+    return new Map(dashboard.projects.map((p) => [p.id, p]));
+  } catch {
+    // Counts are a nice-to-have; the list still works without them.
+    return new Map<string, ApiProjectSummary>();
+  }
+};
+
 export const clientService = {
-  getClients: async (filters?: ClientFilters): Promise<ClientListResponse> => {
-    const params = new URLSearchParams();
-    if (filters?.search) params.set('search', filters.search);
-    if (filters?.status) params.set('status', filters.status);
-    if (filters?.page !== undefined) params.set('page', String(filters.page));
-    if (filters?.limit !== undefined) params.set('limit', String(filters.limit));
+  listAll: async (): Promise<Client[]> => {
+    const organizationId = requireOrganizationId();
+    const projects = await projectsApi.list(organizationId);
+    return projects.map((p) => toClient(p)).sort((a, b) => a.name.localeCompare(b.name));
+  },
 
-    const response = await apiRequest<ApiEnvelope<ClientListResponse>>(
-      `/v1/clients?${params.toString()}`,
-      { authenticated: true }
-    );
-    return response.data;
+  getClients: async (filters: ClientFilters = {}): Promise<ClientListResponse> => {
+    const organizationId = requireOrganizationId();
+    const [projects, summaries] = await Promise.all([projectsApi.list(organizationId), loadSummaries(organizationId)]);
+    const search = filters.search?.trim().toLowerCase();
+    const clients = projects
+      .map((p) => toClient(p, summaries.get(p.id)))
+      .filter((c) => (search ? c.name.toLowerCase().includes(search) : true))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return paginate(clients, filters.page, filters.limit);
   },
 
   getClientById: async (id: string): Promise<Client> => {
-    const response = await apiRequest<ApiEnvelope<Client>>(
-      `/v1/clients/${id}`,
-      { authenticated: true }
-    );
-    return response.data;
+    const project = await projectsApi.get(id);
+    const summaries = await loadSummaries(project.organization_id);
+    return toClient(project, summaries.get(project.id));
   },
 
   createClient: async (data: ClientFormData): Promise<Client> => {
-    const response = await apiRequest<ApiEnvelope<Client>>('/v1/clients', {
-      method: 'POST',
-      authenticated: true,
-      body: data,
-    });
-    return response.data;
+    const organizationId = requireOrganizationId();
+    return toClient(await projectsApi.create(organizationId, data.name.trim()));
   },
 
-  updateClient: async (id: string, data: ClientFormData): Promise<Client> => {
-    const response = await apiRequest<ApiEnvelope<Client>>(`/v1/clients/${id}`, {
-      method: 'PATCH',
-      authenticated: true,
-      body: data,
-    });
-    return response.data;
-  },
+  updateClient: async (id: string, data: ClientFormData): Promise<Client> =>
+    toClient(await projectsApi.rename(id, data.name.trim())),
 
-  deleteClient: async (id: string): Promise<void> => {
-    await apiRequest<never>(`/v1/clients/${id}`, {
-      method: 'DELETE',
-      authenticated: true,
-    });
-  },
+  deleteClient: (id: string) => projectsApi.remove(id),
 };
