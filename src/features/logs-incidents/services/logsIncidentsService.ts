@@ -40,7 +40,7 @@ export const logsService = {
       // /v1/logs endpoint is not yet implemented on the backend
       // Return empty response instead of showing 404 error
       console.warn('Logs endpoint not yet implemented:', err);
-      return { data: [], total: 0 };
+      return { data: [], total: 0, page: 1, limit: 10 };
     }
   },
 

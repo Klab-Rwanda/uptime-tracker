@@ -29,7 +29,7 @@ export const notificationsService = {
       // /v1/notification-channels endpoint is not yet implemented on the backend
       // Return empty response instead of showing 422 error
       console.warn('Notification channels endpoint not yet implemented:', err);
-      return { data: [], total: 0 };
+      return { data: [], total: 0, page: 1, limit: 20 };
     }
   },
 
@@ -42,7 +42,8 @@ export const notificationsService = {
       return response.data;
     } catch (err) {
       console.warn('Notification channel detail endpoint not yet implemented:', err);
-      return { id: _id, title: '', message: '', status: 'unread', type: 'info', platformId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      // Return minimal notification
+      return { id: _id, title: '', message: '', status: 'unread' as const, type: 'info' as const, platformId: null, platformName: null, incidentId: null, incidentTitle: null, timestamp: new Date().toISOString(), createdAt: new Date().toISOString() };
     }
   },
 
@@ -55,7 +56,8 @@ export const notificationsService = {
       return response.data;
     } catch (err) {
       console.warn('Mark as read endpoint not yet implemented:', err);
-      return { id: _id, title: '', message: '', status: 'read', type: 'info', platformId: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      // Return updated notification
+      return { id: _id, title: '', message: '', status: 'read' as const, type: 'info' as const, platformId: null, platformName: null, incidentId: null, incidentTitle: null, timestamp: new Date().toISOString(), createdAt: new Date().toISOString() };
     }
   },
 
@@ -79,7 +81,7 @@ export const notificationsService = {
       return response.data;
     } catch (err) {
       console.warn('Notification preferences endpoint not yet implemented:', err);
-      return { platforms: {} };
+      return { emailEnabled: false, downtimeAlerts: false, recoveryNotifications: false, anomalyAlerts: false, platformPreferences: {} };
     }
   },
 
@@ -93,7 +95,7 @@ export const notificationsService = {
       return response.data;
     } catch (err) {
       console.warn('Update preferences endpoint not yet implemented:', err);
-      return { platforms: {} };
+      return { emailEnabled: false, downtimeAlerts: false, recoveryNotifications: false, anomalyAlerts: false, platformPreferences: {} };
     }
   },
 
@@ -110,7 +112,7 @@ export const notificationsService = {
       return response.data;
     } catch (err) {
       console.warn('Update platform preferences endpoint not yet implemented:', err);
-      return { platforms: {} };
+      return { emailEnabled: false, downtimeAlerts: false, recoveryNotifications: false, anomalyAlerts: false, platformPreferences: {} };
     }
   },
 };
