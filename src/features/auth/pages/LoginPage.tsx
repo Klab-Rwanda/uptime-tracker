@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Activity, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getUserMessage } from '../../../services/apiClient';
@@ -9,6 +9,10 @@ export const LoginPage = () => {
   const { login, isLoading, isAuthenticated, clearError } = useAuth();
   const [searchParams] = useSearchParams();
   const sessionExpired = searchParams.get('expired') === '1';
+  const location = useLocation();
+  // Return to the page that required sign-in (e.g. an invitation link).
+  const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
+  const redirectTo = from && from.pathname !== '/login' ? `${from.pathname}${from.search ?? ''}` : '/';
 
   useEffect(() => {
     clearError();
@@ -21,9 +25,9 @@ export const LoginPage = () => {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate(redirectTo, { replace: true });
     }
-  }, [isLoading, isAuthenticated, navigate]);
+  }, [isLoading, isAuthenticated, navigate, redirectTo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,7 +47,7 @@ export const LoginPage = () => {
     }
     try {
       await login({ email: email.trim(), password });
-      navigate('/', { replace: true });
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setSubmitError(getUserMessage(err, 'We could not sign you in. Please try again.'));
     }
