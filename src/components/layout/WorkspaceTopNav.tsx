@@ -4,6 +4,9 @@ import { Bell, Menu } from 'lucide-react';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { notificationsService } from '../../features/notifications/services/notificationsService';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { LiveStatusIndicator } from './LiveStatusIndicator';
+import { useRealtimeEvent } from '../../contexts/RealtimeContext';
+import { LIVE } from '../../services/realtimeEvents';
 
 const TITLES: Array<[RegExp, string]> = [
   [/^\/$/, 'Overview'],
@@ -23,6 +26,12 @@ const TITLES: Array<[RegExp, string]> = [
   [/^\/notifications$/, 'Notifications'],
   [/^\/company\/team$/, 'Team'],
   [/^\/settings$/, 'Settings'],
+  [/^\/status-pages\/new$/, 'New status page'],
+  [/^\/status-pages\/[^/]+\/edit$/, 'Edit status page'],
+  [/^\/status-pages$/, 'Status pages'],
+  [/^\/maintenance$/, 'Maintenance'],
+  [/^\/api-keys$/, 'API keys'],
+  [/^\/activity$/, 'Activity log'],
 ];
 
 const UNREAD_REFRESH_MS = 60_000;
@@ -31,6 +40,10 @@ export const WorkspaceTopNav = ({ onOpenMenu }: { onOpenMenu: () => void }) => {
   const { pathname } = useLocation();
   const { organizationId } = useOrganization();
   const [unread, setUnread] = useState(0);
+  const [liveTick, setLiveTick] = useState(0);
+
+  // New or resolved incidents change the unread count.
+  useRealtimeEvent(LIVE.incidents, () => setLiveTick((n) => n + 1));
 
   const title = TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? 'Dashboard';
 
@@ -51,7 +64,7 @@ export const WorkspaceTopNav = ({ onOpenMenu }: { onOpenMenu: () => void }) => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [organizationId, pathname]);
+  }, [organizationId, pathname, liveTick]);
 
   return (
     <header className="sticky top-0 z-30 border-b border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800">
@@ -69,6 +82,7 @@ export const WorkspaceTopNav = ({ onOpenMenu }: { onOpenMenu: () => void }) => {
         </div>
 
         <div className="flex items-center gap-2">
+        <LiveStatusIndicator />
         <ThemeToggle />
         <Link
           to="/notifications"

@@ -5,6 +5,8 @@ const apiProxy = {
   '/api': {
     target: 'https://uptime-tracker-api.onrender.com',
     changeOrigin: true,
+    // Also proxy the live-updates WebSocket (/api/v1/ws).
+    ws: true,
     rewrite: (path: string) => path.replace(/^\/api/, ''),
   },
 };
