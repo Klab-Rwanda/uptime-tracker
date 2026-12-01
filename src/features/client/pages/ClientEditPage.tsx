@@ -10,18 +10,18 @@ export const ClientEditPage = () => {
   const { clientId = '' } = useParams();
   const { client, loading, error, reload } = useClient(clientId);
 
-  if (loading) return <LoadingState label="Loading client…" />;
+  if (loading) return <LoadingState label="Loading project…" />;
 
   if (error || !client) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-8">
         <ErrorState
-          title="Client unavailable"
-          message={error ?? 'This client could not be found. It may have been deleted.'}
+          title="Project unavailable"
+          message={error ?? 'This project could not be found. It may have been deleted.'}
           onRetry={error ? () => void reload() : undefined}
           action={
-            <button type="button" onClick={() => navigate('/clients')} className={buttonClasses.secondary}>
-              Back to clients
+            <button type="button" onClick={() => navigate('/projects')} className={buttonClasses.secondary}>
+              Back to projects
             </button>
           }
         />
@@ -32,16 +32,16 @@ export const ClientEditPage = () => {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl">
-        <PageHeader title={`Rename ${client.name}`} />
+        <PageHeader title={`Rename project: ${client.name}`} />
         <div className={`${cardClass} p-6`}>
           <ClientForm
             initialData={{ name: client.name }}
             submitLabel="Save changes"
             onSubmit={async (data) => {
               await clientService.updateClient(clientId, data);
-              navigate(`/clients/${clientId}`);
+              navigate(`/projects/${clientId}`);
             }}
-            onCancel={() => navigate(`/clients/${clientId}`)}
+            onCancel={() => navigate(`/projects/${clientId}`)}
           />
         </div>
       </div>

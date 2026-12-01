@@ -1,4 +1,5 @@
 export type PlatformStatus = 'online' | 'offline' | 'pending' | 'paused' | 'maintenance';
+export type MonitorType = 'http' | 'https' | 'dns' | 'tcp';
 
 export interface Platform {
   id: string;
@@ -37,6 +38,8 @@ export interface PlatformListResponse {
 export interface PlatformFormData {
   name: string;
   url: string;
+  type: MonitorType;
+  tcpPort?: number;
   clientId: string | null;
   monitoringInterval: number;
   timeoutSeconds: number;

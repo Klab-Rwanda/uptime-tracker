@@ -12,7 +12,7 @@ interface ClientFormProps {
   onCancel: () => void;
 }
 
-export const ClientForm = ({ initialData, submitLabel = 'Save client', onSubmit, onCancel }: ClientFormProps) => {
+export const ClientForm = ({ initialData, submitLabel = 'Save project', onSubmit, onCancel }: ClientFormProps) => {
   const [name, setName] = useState(initialData?.name ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export const ClientForm = ({ initialData, submitLabel = 'Save client', onSubmit,
       {formError && <InlineAlert tone="error">{formError}</InlineAlert>}
       <div>
         <label htmlFor="client-name" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Client name
+            Project name
         </label>
         <input
           id="client-name"
@@ -55,14 +55,14 @@ export const ClientForm = ({ initialData, submitLabel = 'Save client', onSubmit,
             setNameError(null);
           }}
           className={`${inputClass} ${nameError ? 'border-red-300 focus:border-red-500 focus:ring-red-100' : ''}`}
-          placeholder="e.g. Acme Corp"
+          placeholder="e.g. Acme website"
           aria-invalid={!!nameError}
         />
         {nameError ? (
           <p className="mt-1.5 text-xs text-red-600">{nameError}</p>
         ) : (
           <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-            Group related platforms under a client, e.g. a customer or a product.
+            Group related monitors under a project. A project URL cannot be saved until the API supports it.
           </p>
         )}
       </div>

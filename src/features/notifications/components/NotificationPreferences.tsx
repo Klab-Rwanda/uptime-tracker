@@ -68,7 +68,7 @@ export const NotificationPreferences = () => {
   };
 
   const handleDelete = async (channel: NotificationChannel) => {
-    if (!window.confirm(`Remove "${channel.name}"? Platforms using it will stop sending alerts there.`)) return;
+    if (!window.confirm(`Remove "${channel.name}"? Monitors using it will stop sending alerts there.`)) return;
     setBusyId(channel.id);
     setNotice(null);
     try {

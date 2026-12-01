@@ -60,8 +60,6 @@ const fetchLatest = async (monitorIds: string[]) => {
   return map;
 };
 
-const monitorTypeFor = (url: string) => (url.trim().toLowerCase().startsWith('https://') ? 'https' : 'http');
-
 export const platformService = {
   /** All monitors in the current organization, without heartbeat data (cheap). */
   listAll: async (): Promise<Platform[]> => {
@@ -116,13 +114,14 @@ export const platformService = {
 
   createPlatform: async (data: PlatformFormData): Promise<Platform> => {
     const organizationId = requireOrganizationId();
+    const target = data.type === 'tcp' ? `${data.url.trim()}:${data.tcpPort}` : data.url.trim();
     const monitor = await monitorsApi.create({
       organization_id: organizationId,
       project_id: data.clientId,
       name: data.name.trim(),
-      type: monitorTypeFor(data.url),
-      target: data.url.trim(),
-      method: 'GET',
+      type: data.type,
+      target,
+      ...(data.type === 'http' || data.type === 'https' ? { method: 'GET' } : {}),
       interval_seconds: data.monitoringInterval,
       timeout_seconds: data.timeoutSeconds,
       notification_channel_ids: data.notificationChannelIds,

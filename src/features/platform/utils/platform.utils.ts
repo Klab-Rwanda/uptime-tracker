@@ -62,6 +62,8 @@ export const TIMEOUT_OPTIONS = [5, 10, 15, 30].map((value) => ({ value, label: `
 export const validatePlatformForm = (data: {
   name: string;
   url: string;
+  type?: 'http' | 'https' | 'dns' | 'tcp';
+  tcpPort?: number;
   monitoringInterval: number;
 }): { valid: boolean; errors: Record<string, string> } => {
   const errors: Record<string, string> = {};
@@ -69,17 +71,24 @@ export const validatePlatformForm = (data: {
   if (!data.name.trim()) errors.name = 'Give this platform a name.';
   else if (data.name.trim().length > 255) errors.name = 'Name must be 255 characters or fewer.';
 
-  const url = data.url.trim();
-  if (!url) {
-    errors.url = 'Enter the URL to monitor.';
-  } else {
+  const target = data.url.trim();
+  const type = data.type ?? 'http';
+  if (!target) {
+    errors.url = type === 'http' || type === 'https' ? 'Enter the full address to monitor.' : 'Enter a hostname to monitor.';
+  } else if (type === 'http' || type === 'https') {
     try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        errors.url = 'The URL must start with http:// or https://.';
-      }
+      const parsed = new URL(target);
+      if (parsed.protocol !== `${type}:`) errors.url = `Enter a full ${type.toUpperCase()} address.`;
     } catch {
-      errors.url = 'Enter a full URL, e.g. https://example.com.';
+      errors.url = `Enter a full ${type.toUpperCase()} address, e.g. ${type}://example.com.`;
+    }
+  } else if (type === 'dns' || type === 'tcp') {
+    const hostname = type === 'tcp' ? target : target;
+    if (!/^(?=.{1,253}$)(?!-)[a-zA-Z0-9.-]+(?<!-)\.?$/.test(hostname) || hostname.includes('..')) {
+      errors.url = 'Enter a valid hostname, such as example.com.';
+    }
+    if (type === 'tcp' && (!Number.isInteger(data.tcpPort) || (data.tcpPort ?? 0) < 1 || (data.tcpPort ?? 0) > 65535)) {
+      errors.tcpPort = 'Enter a port from 1 to 65535.';
     }
   }
 

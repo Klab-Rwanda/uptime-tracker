@@ -85,9 +85,9 @@ export const IncidentDetailsPage = () => {
                 <IncidentStatusBadge status={incident.status} />
               </div>
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Affected platform:{' '}
-                <Link to={`/platforms/${incident.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                  {incident.platformName ?? 'View platform'}
+                Affected monitor:{' '}
+                <Link to={`/monitor/${incident.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                  {incident.platformName ?? 'View monitor'}
                 </Link>
               </p>
             </div>

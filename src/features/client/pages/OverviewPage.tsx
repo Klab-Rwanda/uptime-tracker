@@ -113,7 +113,7 @@ export const OverviewPage = () => {
               {organization?.name}
             </h1>
             <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-              A live snapshot of your platform health and recent incidents.
+              A live snapshot of your monitor health and recent incidents.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -121,9 +121,9 @@ export const OverviewPage = () => {
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
               {refreshing ? 'Refreshing…' : 'Refresh'}
             </button>
-            <Link to="/platforms/add" className={buttonClasses.primary}>
+            <Link to={data.total_projects === 0 ? '/projects/add' : '/monitor'} className={buttonClasses.primary}>
               <Plus size={16} />
-              Add platform
+              {data.total_projects === 0 ? 'Create project first' : 'Start monitoring'}
             </Link>
           </div>
         </section>
@@ -132,9 +132,9 @@ export const OverviewPage = () => {
 
         <section aria-label="Platform health summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <MetricCard
-            label="Platforms"
+            label="Monitors"
             value={total}
-            description={`Across ${data.total_projects} client${data.total_projects === 1 ? '' : 's'}`}
+            description={`Across ${data.total_projects} project${data.total_projects === 1 ? '' : 's'}`}
             icon={Server}
             accent="bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300"
           />
@@ -170,19 +170,19 @@ export const OverviewPage = () => {
 
         <section className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
           <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-6">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Platform availability</h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Current status across {total} platforms</p>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Monitor availability</h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Current status across {total} monitors</p>
 
             {total === 0 ? (
               <div className="mt-7 rounded-xl border border-dashed border-gray-300 px-5 py-9 text-center dark:border-gray-600">
                 <Server size={25} className="mx-auto text-gray-400" />
-                <p className="mt-3 text-sm font-medium text-gray-800 dark:text-gray-200">No platforms yet</p>
+                <p className="mt-3 text-sm font-medium text-gray-800 dark:text-gray-200">No monitors yet</p>
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Add your first website or API to start monitoring it.
+                  Create a project first, then choose a URL, DNS or TCP monitor.
                 </p>
-                <Link to="/platforms/add" className={`${buttonClasses.primary} mt-4`}>
+                <Link to={data.total_projects === 0 ? '/projects/add' : '/monitor'} className={`${buttonClasses.primary} mt-4`}>
                   <Plus size={16} />
-                  Add platform
+                  {data.total_projects === 0 ? 'Create project first' : 'Start monitoring'}
                 </Link>
               </div>
             ) : (
@@ -312,10 +312,10 @@ export const OverviewPage = () => {
           <div className="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4 dark:border-gray-700 sm:px-6">
               <div>
-                <h2 className="text-base font-semibold text-gray-900 dark:text-white">Platforms</h2>
+                <h2 className="text-base font-semibold text-gray-900 dark:text-white">Monitors</h2>
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Latest known status</p>
               </div>
-              <Link to="/platforms" className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
+              <Link to="/monitor" className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
                 View all
               </Link>
             </div>
@@ -331,7 +331,7 @@ export const OverviewPage = () => {
                   return (
                     <li key={monitor.id}>
                       <Link
-                        to={`/platforms/${monitor.id}`}
+                        to={`/monitor/${monitor.id}`}
                         className="flex items-center gap-3 px-5 py-4 transition hover:bg-gray-50 dark:hover:bg-gray-700/40 sm:px-6"
                       >
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">

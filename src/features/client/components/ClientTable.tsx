@@ -18,7 +18,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
       <thead className="bg-gray-50 dark:bg-gray-900/50">
         <tr>
           <th scope="col" className={th}>Name</th>
-          <th scope="col" className={th}>Platforms</th>
+          <th scope="col" className={th}>Monitors</th>
           <th scope="col" className={th}>Health</th>
           <th scope="col" className="relative px-4 py-3">
             <span className="sr-only">Actions</span>
@@ -29,7 +29,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
         {clients.map((client) => (
           <tr key={client.id} className="transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40">
             <td className={td}>
-              <Link to={`/clients/${client.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
+              <Link to={`/projects/${client.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
                 {client.name}
               </Link>
             </td>

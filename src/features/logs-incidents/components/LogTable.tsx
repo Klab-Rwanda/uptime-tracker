@@ -24,7 +24,7 @@ export const LogTable = ({ logs, showPlatform = true }: { logs: Log[]; showPlatf
             <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{formatDateTime(log.timestamp)}</td>
             {showPlatform && (
               <td className="whitespace-nowrap px-4 py-3 text-sm">
-                <Link to={`/platforms/${log.platformId}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
+                <Link to={`/monitor/${log.platformId}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
                   {log.platformName ?? 'View platform'}
                 </Link>
               </td>

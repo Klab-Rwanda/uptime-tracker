@@ -21,7 +21,7 @@ export const PlatformTable = ({ platforms, busyId, canEdit = true, onEdit, onDel
       <thead className="bg-gray-50 dark:bg-gray-900/50">
         <tr>
           <th scope="col" className={th}>Name</th>
-          <th scope="col" className={th}>Client</th>
+          <th scope="col" className={th}>Project</th>
           <th scope="col" className={th}>Status</th>
           <th scope="col" className={th}>Last checked</th>
           <th scope="col" className={th}>Response</th>
@@ -36,7 +36,7 @@ export const PlatformTable = ({ platforms, busyId, canEdit = true, onEdit, onDel
           return (
             <tr key={platform.id} className="transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40">
               <td className={td}>
-                <Link to={`/platforms/${platform.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
+                <Link to={`/monitor/${platform.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
                   {platform.name}
                 </Link>
                 <p className="max-w-xs truncate text-xs text-gray-500 dark:text-gray-400" title={platform.url}>

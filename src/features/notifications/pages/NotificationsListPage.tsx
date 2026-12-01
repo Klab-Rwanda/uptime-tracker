@@ -50,7 +50,7 @@ export const NotificationsListPage = () => {
       <div className="mx-auto max-w-5xl">
         <PageHeader
           title="Notifications"
-          description="Downtime and recovery alerts for your platforms."
+          description="Downtime and recovery alerts for your monitors."
           actions={
             <>
               <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
@@ -84,8 +84,8 @@ export const NotificationsListPage = () => {
               <option value="unread">Unread only</option>
               <option value="read">Read only</option>
             </select>
-            <select aria-label="Filter by platform" value={platformId} onChange={(e) => setPlatformId(e.target.value)} className={selectClass}>
-              <option value="all">All platforms</option>
+            <select aria-label="Filter by monitor" value={platformId} onChange={(e) => setPlatformId(e.target.value)} className={selectClass}>
+              <option value="all">All monitors</option>
               {platforms.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -129,7 +129,7 @@ export const NotificationsListPage = () => {
               <EmptyState
                 icon={<Bell size={26} />}
                 title="No notifications yet"
-                message="You'll see an alert here whenever a platform goes down or recovers."
+                message="You'll see an alert here whenever a monitor goes down or recovers."
               />
             )
           ) : (

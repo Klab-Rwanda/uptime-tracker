@@ -14,6 +14,7 @@ interface PlatformFormProps {
   submitLabel?: string;
   onSubmit: (data: PlatformFormData) => Promise<void>;
   onCancel: () => void;
+  requireProject?: boolean;
 }
 
 const API_FIELD_MAP = {
@@ -27,10 +28,12 @@ const API_FIELD_MAP = {
 const withCurrent = (options: { value: number; label: string }[], current: number, unit: string) =>
   options.some((o) => o.value === current) ? options : [...options, { value: current, label: `${current} ${unit}` }];
 
-export const PlatformForm = ({ initialData, submitLabel = 'Save platform', onSubmit, onCancel }: PlatformFormProps) => {
+export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubmit, onCancel, requireProject = false }: PlatformFormProps) => {
   const [formData, setFormData] = useState<PlatformFormData>({
     name: initialData?.name ?? '',
     url: initialData?.url ?? '',
+    type: initialData?.type ?? 'http',
+    tcpPort: initialData?.tcpPort ?? 443,
     clientId: initialData?.clientId ?? null,
     monitoringInterval: initialData?.monitoringInterval ?? 60,
     timeoutSeconds: initialData?.timeoutSeconds ?? 10,
@@ -63,8 +66,9 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save platform', onSub
     e.preventDefault();
     setFormError(null);
     const { valid, errors: validationErrors } = validatePlatformForm(formData);
+    if (requireProject && !formData.clientId) validationErrors.project_id = 'Select a project for this monitor.';
     setErrors(validationErrors);
-    if (!valid) return;
+    if (!valid || (requireProject && !formData.clientId)) return;
 
     setSaving(true);
     try {
@@ -107,21 +111,35 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save platform', onSub
         </div>
 
         <div>
+          <label htmlFor="monitor-type" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Monitor type</label>
+          <select id="monitor-type" value={formData.type} disabled={Boolean(initialData?.type)} onChange={(e) => update('type', e.target.value as PlatformFormData['type'])} className={selectClass}>
+            <option value="http">URL (HTTP)</option><option value="https">URL (HTTPS)</option><option value="dns">DNS</option><option value="tcp">TCP</option>
+          </select>
+        </div>
+      </div>
+
+      <div className={formData.type === 'tcp' ? 'grid gap-6 sm:grid-cols-2' : ''}>
+        <div>
           <label htmlFor="platform-url" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-            URL to check
+            {formData.type === 'http' || formData.type === 'https' ? 'Full address to check' : 'Hostname'}
           </label>
           <input
             id="platform-url"
-            type="url"
-            inputMode="url"
+            type={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
+            inputMode={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
             value={formData.url}
             onChange={(e) => update('url', e.target.value)}
             className={fieldClass('url')}
-            placeholder="https://example.com"
+            placeholder={formData.type === 'http' ? 'http://example.com' : formData.type === 'https' ? 'https://example.com' : 'example.com'}
             aria-invalid={!!errors.url}
           />
           {errors.url && <p className="mt-1.5 text-xs text-red-600">{errors.url}</p>}
         </div>
+        {formData.type === 'tcp' && <div>
+          <label htmlFor="tcp-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Port</label>
+          <input id="tcp-port" type="number" min="1" max="65535" value={formData.tcpPort ?? ''} onChange={(e) => update('tcpPort', Number(e.target.value))} className={fieldClass('tcpPort')} aria-invalid={!!errors.tcpPort} />
+          {errors.tcpPort && <p className="mt-1.5 text-xs text-red-600">{errors.tcpPort}</p>}
+        </div>}
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -163,7 +181,10 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save platform', onSub
           {errors.timeoutSeconds && <p className="mt-1.5 text-xs text-red-600">{errors.timeoutSeconds}</p>}
         </div>
 
-        <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} />
+        <div>
+          <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} label="Project" required={requireProject} />
+          {errors.project_id && <p className="mt-1.5 text-xs text-red-600">{errors.project_id}</p>}
+        </div>
       </div>
 
       <fieldset>

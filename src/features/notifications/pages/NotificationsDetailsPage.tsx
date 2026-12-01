@@ -57,8 +57,8 @@ export const NotificationsDetailsPage = () => {
             <div>
               <dt className="text-gray-500 dark:text-gray-400">Platform</dt>
               <dd className="mt-1">
-                <Link to={`/platforms/${notification.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                  {notification.platformName ?? 'View platform'}
+                <Link to={`/monitor/${notification.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                  {notification.platformName ?? 'View monitor'}
                 </Link>
               </dd>
             </div>

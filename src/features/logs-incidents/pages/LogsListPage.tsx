@@ -57,7 +57,7 @@ export const LogsListPage = () => {
           title="Check logs"
           description={
             filters.platformId === 'all' && platforms.length > 25
-              ? 'Recent check results from your first 25 platforms. Pick a platform to see its full history.'
+              ? 'Recent check results from your first 25 monitors. Pick a monitor to see its full history.'
               : 'Every scheduled check and its result, newest first.'
           }
           actions={
@@ -71,7 +71,7 @@ export const LogsListPage = () => {
         <div className={`${cardClass} p-4 sm:p-6`}>
           <div className="mb-5 space-y-3">
             <div className="w-full sm:max-w-sm">
-              <SearchInput value={search} onChange={setSearch} placeholder="Search messages or platforms" label="Search logs" />
+              <SearchInput value={search} onChange={setSearch} placeholder="Search messages or monitors" label="Search logs" />
             </div>
             <LogFilters values={filters} platforms={platforms} onChange={updateFilters} />
           </div>
@@ -101,7 +101,7 @@ export const LogsListPage = () => {
               <EmptyState
                 icon={<Activity size={26} />}
                 title="No checks recorded yet"
-                message="Once your platforms are checked, each result will be listed here."
+                message="Once your monitors are checked, each result will be listed here."
               />
             )
           ) : (

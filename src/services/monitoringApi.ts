@@ -42,6 +42,8 @@ export interface ApiMonitorCreate {
   interval_seconds?: number;
   timeout_seconds?: number;
   accepted_status_codes?: number[];
+  retries?: number;
+  retry_interval_seconds?: number;
   expected_keyword?: string | null;
   notification_channel_ids?: string[];
 }

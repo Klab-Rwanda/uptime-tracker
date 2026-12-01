@@ -9,15 +9,15 @@ export const ClientAddPage = () => {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl">
-        <PageHeader title="Add client" description="You can assign platforms to this client after it's created." />
+        <PageHeader title="Create project" description="Create a project, then add one or more monitors to it." />
         <div className={`${cardClass} p-6`}>
           <ClientForm
-            submitLabel="Add client"
+            submitLabel="Create project"
             onSubmit={async (data) => {
               const client = await clientService.createClient(data);
-              navigate(`/clients/${client.id}`);
+              navigate(`/projects/${client.id}`);
             }}
-            onCancel={() => navigate('/clients')}
+            onCancel={() => navigate('/projects')}
           />
         </div>
       </div>

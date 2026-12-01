@@ -54,18 +54,18 @@ export const PlatformDetailsPage = () => {
     }
   };
 
-  if (loading) return <LoadingState label="Loading platform…" />;
+  if (loading) return <LoadingState label="Loading monitor…" />;
 
   if (error || !platform) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
         <ErrorState
           title="Platform unavailable"
-          message={error ?? 'This platform could not be found. It may have been deleted.'}
+          message={error ?? 'This monitor could not be found. It may have been deleted.'}
           onRetry={error ? () => void reload() : undefined}
           action={
-            <Link to="/platforms" className={buttonClasses.secondary}>
-              Back to platforms
+            <Link to="/monitor" className={buttonClasses.secondary}>
+              Back to monitors
             </Link>
           }
         />
@@ -77,9 +77,9 @@ export const PlatformDetailsPage = () => {
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         <div>
-          <Link to="/platforms" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
+          <Link to="/monitor" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
             <ArrowLeft size={14} />
-            Platforms
+            Monitor
           </Link>
           <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">
@@ -87,14 +87,13 @@ export const PlatformDetailsPage = () => {
                 <h1 className="truncate text-2xl font-bold text-gray-900 dark:text-white">{platform.name}</h1>
                 <StatusBadge status={platform.status} />
               </div>
-              <a
-                href={platform.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="mt-1 block truncate text-sm text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                {platform.url}
-              </a>
+              {platform.type === 'http' || platform.type === 'https' ? (
+                <a href={platform.url} target="_blank" rel="noreferrer noopener" className="mt-1 block truncate text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+                  {platform.url}
+                </a>
+              ) : (
+                <p className="mt-1 truncate text-sm text-gray-600 dark:text-gray-300">{platform.url}</p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void refreshAll()} className={buttonClasses.secondary}>
@@ -142,7 +141,7 @@ export const PlatformDetailsPage = () => {
                     {platform.isActive ? <Pause size={15} /> : <Play size={15} />}
                     {platform.isActive ? 'Pause' : 'Resume'}
                   </button>
-                  <button type="button" onClick={() => navigate(`/platforms/edit/${platform.id}`)} className={buttonClasses.secondary}>
+                  <button type="button" onClick={() => navigate(`/monitor/edit/${platform.id}`)} className={buttonClasses.secondary}>
                     <Pencil size={15} />
                     Edit
                   </button>
@@ -156,7 +155,7 @@ export const PlatformDetailsPage = () => {
                         'delete',
                         async () => {
                           await platformService.deletePlatform(platform.id);
-                          navigate('/platforms');
+                          navigate('/monitor');
                         },
                         'We could not delete this platform. Please try again.',
                       );
@@ -179,15 +178,16 @@ export const PlatformDetailsPage = () => {
 
         <section className={`${cardClass} p-6`}>
           <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <Detail label="Client">
+              <Detail label="Project">
               {platform.clientId ? (
-                <Link to={`/clients/${platform.clientId}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
-                  {platform.clientName ?? 'View client'}
+                <Link to={`/projects/${platform.clientId}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
+                  {platform.clientName ?? 'View project'}
                 </Link>
               ) : (
-                'No client'
+                'No project'
               )}
             </Detail>
+            <Detail label="Monitor type">{platform.type.toUpperCase()}</Detail>
             <Detail label="Checked">{formatInterval(platform.monitoringInterval)}</Detail>
             <Detail label="Timeout">{platform.timeoutSeconds} seconds</Detail>
             <Detail label="Last checked">{platform.lastChecked ? formatDateTime(platform.lastChecked) : 'Not checked yet'}</Detail>
