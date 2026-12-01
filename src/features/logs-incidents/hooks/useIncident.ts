@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { LIVE, isAboutIncident } from '../../../services/realtimeEvents';
 import { useApiData } from '../../../hooks/useApiData';
 import { incidentsService, logsService } from '../services/logsIncidentsService';
 import type { IncidentDetail, Log } from '../types/logsIncidents.types';
@@ -22,7 +23,12 @@ export const useIncident = (incidentId: string) => {
       return { incident, relatedLogs };
     },
     [incidentId],
-    { enabled: Boolean(incidentId), errorMessage: 'We could not load this incident. Please try again.' },
+    {
+      enabled: Boolean(incidentId),
+      errorMessage: 'We could not load this incident. Please try again.',
+      liveEvents: LIVE.incidents,
+      liveFilter: isAboutIncident(incidentId),
+    },
   );
 
   const acknowledge = useCallback(async () => {

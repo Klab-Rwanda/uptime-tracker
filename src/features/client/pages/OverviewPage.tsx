@@ -13,6 +13,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useOrganization } from '../../../contexts/OrganizationContext';
+import { LIVE } from '../../../services/realtimeEvents';
 import { useApiData } from '../../../hooks/useApiData';
 import { dashboardService } from '../services/dashboardService';
 import { ErrorState, LoadingState } from '../../../components/ui/Feedback';
@@ -76,6 +77,8 @@ export const OverviewPage = () => {
   const { organization } = useOrganization();
   const { data, loading, refreshing, error, reload } = useApiData(() => dashboardService.getDashboard(10), [], {
     errorMessage: 'We could not load your dashboard. Please try again.',
+    liveEvents: LIVE.everything,
+    liveDebounceMs: 2000,
   });
 
   const counts = useMemo<Record<Health, number>>(() => {
