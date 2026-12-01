@@ -9,8 +9,8 @@ export const useNotification = (notificationId: string) => {
     { enabled: Boolean(notificationId), errorMessage: 'We could not load this notification. Please try again.' },
   );
 
-  const markAsRead = useCallback(() => {
-    notificationsService.markAsRead(notificationId);
+  const markAsRead = useCallback(async () => {
+    await notificationsService.markAsRead(notificationId);
     setData((prev) => (prev ? { ...prev, status: 'read' } : prev));
   }, [notificationId, setData]);
 

@@ -14,7 +14,7 @@ export const NotificationsDetailsPage = () => {
 
   // Opening a notification marks it as read.
   useEffect(() => {
-    if (notification?.status === 'unread') markAsRead();
+    if (notification?.status === 'unread') void markAsRead();
   }, [notification?.status, markAsRead]);
 
   if (loading) return <LoadingState label="Loading notification…" />;

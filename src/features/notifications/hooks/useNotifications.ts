@@ -13,7 +13,7 @@ export const useNotifications = (filters: NotificationFilters = {}) => {
 
   const markAsRead = useCallback(
     async (id: string) => {
-      notificationsService.markAsRead(id);
+      await notificationsService.markAsRead(id);
       await reload();
     },
     [reload],

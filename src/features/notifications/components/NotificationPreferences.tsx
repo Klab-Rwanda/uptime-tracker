@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Hash, Mail, Plus, Send, Trash2, Webhook } from 'lucide-react';
 import { useChannels } from '../hooks/useChannels';
 import { notificationsService } from '../services/notificationsService';
-import type { ChannelFormData, ChannelType, NotificationChannel } from '../types/notifications.types';
+import type { AlertPreferences, ChannelFormData, ChannelType, NotificationChannel } from '../types/notifications.types';
+import { DEFAULT_ALERT_PREFERENCES } from '../types/notifications.types';
 import { CHANNEL_TYPE_LABELS } from '../utils/notifications.utils';
 import { useOrganization } from '../../../contexts/OrganizationContext';
 import { canManageOrganization } from '../../client/services/organizationsService';
@@ -21,9 +22,17 @@ const DESTINATION: Record<ChannelType, { label: string; placeholder: string; typ
 
 const EMPTY_FORM: ChannelFormData = { name: '', type: 'email', destination: '' };
 
+const PREFERENCE_LABELS: Record<keyof AlertPreferences, string> = {
+  downtime: 'Downtime alerts',
+  recovery: 'Recovery alerts',
+  email: 'Send to email channels',
+  slack: 'Send to Slack channels',
+  webhook: 'Send to webhooks',
+};
+
 /**
- * Manage where alerts are delivered. Attach channels to platforms from the
- * platform form to start receiving alerts.
+ * Manage which alerts are sent and where they are delivered. Attach channels to
+ * platforms from the platform form to start receiving alerts.
  */
 export const NotificationPreferences = () => {
   const { role } = useOrganization();
@@ -39,6 +48,9 @@ export const NotificationPreferences = () => {
   const [editError, setEditError] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ channelName: string; value: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [preferences, setPreferences] = useState<AlertPreferences>(DEFAULT_ALERT_PREFERENCES);
+  const [preferencesLoading, setPreferencesLoading] = useState(true);
+  const [preferencesSaving, setPreferencesSaving] = useState(false);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -121,6 +133,40 @@ export const NotificationPreferences = () => {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    notificationsService
+      .getPreferences()
+      .then((value) => {
+        if (active) setPreferences(value);
+      })
+      .catch((err: unknown) => {
+        if (active) setNotice({ tone: 'error', text: getUserMessage(err, 'We could not load your alert preferences.') });
+      })
+      .finally(() => {
+        if (active) setPreferencesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handlePreferenceChange = async (key: keyof AlertPreferences) => {
+    const previous = preferences;
+    const next = { ...previous, [key]: !previous[key] };
+    setPreferences(next);
+    setPreferencesSaving(true);
+    try {
+      const saved = await notificationsService.updatePreferences({ [key]: next[key] });
+      setPreferences(saved);
+    } catch (err) {
+      setPreferences(previous);
+      setNotice({ tone: 'error', text: getUserMessage(err, 'We could not save your alert preferences.') });
+    } finally {
+      setPreferencesSaving(false);
+    }
+  };
+
   const destination = DESTINATION[form.type];
 
   return (
@@ -145,6 +191,36 @@ export const NotificationPreferences = () => {
           </button>
         </div>
       )}
+
+      <section className={`${cardClass} p-6`}>
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Alert preferences</h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            Choose which events we send and which channels receive them.
+          </p>
+        </div>
+        {preferencesLoading ? (
+          <LoadingState label="Loading preferences…" />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(Object.keys(preferences) as (keyof AlertPreferences)[]).map((key) => (
+              <label
+                key={key}
+                className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-700"
+              >
+                <span className="text-sm text-gray-700 dark:text-gray-300">{PREFERENCE_LABELS[key]}</span>
+                <input
+                  type="checkbox"
+                  checked={preferences[key]}
+                  disabled={!manageable || preferencesSaving}
+                  onChange={() => void handlePreferenceChange(key)}
+                  className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50"
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className={`${cardClass} p-6`}>
         <div className="mb-4 flex items-center justify-between gap-3">
