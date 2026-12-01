@@ -486,3 +486,86 @@ export const uptimeApi = {
       await apiRequest<unknown>(`/v1/uptime${buildQuery({ organization_id: organizationId, period })}`),
     ),
 };
+
+export interface ApiNotification {
+  id: string;
+  title: string;
+  message?: string | null;
+  type?: string | null;
+  status?: string | null;
+  is_read?: boolean;
+  read_at?: string | null;
+  created_at?: string;
+  timestamp?: string;
+  monitor_id?: string | null;
+  monitor_name?: string | null;
+  platform_id?: string | null;
+  platform_name?: string | null;
+  incident_id?: string | null;
+  incident_title?: string | null;
+}
+
+export const notificationsApi = {
+  list: (organizationId: string, params: Record<string, string | number | boolean | null | undefined>) =>
+    apiRequest<unknown>(`/v1/notifications${buildQuery({ organization_id: organizationId, ...params })}`),
+  get: (id: string) => apiRequest<ApiEnvelope<ApiNotification>>(`/v1/notifications/${enc(id)}`),
+  markRead: (id: string) => apiRequest(`/v1/notifications/${enc(id)}/read`, { method: 'POST' }),
+  markAllRead: (organizationId: string) =>
+    apiRequest('/v1/notifications/read-all', { method: 'POST', body: { organization_id: organizationId } }),
+};
+
+export interface ApiNotificationPreferences {
+  downtime?: boolean;
+  recovery?: boolean;
+  email?: boolean;
+  slack?: boolean;
+  webhook?: boolean;
+}
+
+export const notificationPreferencesApi = {
+  get: () => apiRequest<unknown>('/v1/notification-preferences'),
+  update: (body: ApiNotificationPreferences) =>
+    apiRequest<unknown>('/v1/notification-preferences', { method: 'PATCH', body }),
+};
+
+export interface ApiClientRecord {
+  id: string;
+  organization_id?: string;
+  name: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+  total_monitors?: number;
+  status_counts?: ApiStatusCounts;
+}
+
+export const clientsApi = {
+  list: (organizationId: string) =>
+    apiRequest<unknown>(`/v1/clients${buildQuery({ organization_id: organizationId })}`),
+  get: (id: string) => apiRequest<ApiEnvelope<ApiClientRecord>>(`/v1/clients/${enc(id)}`),
+  create: (organizationId: string, name: string) =>
+    apiRequest<ApiEnvelope<ApiClientRecord>>('/v1/clients', { method: 'POST', body: { organization_id: organizationId, name } }),
+  update: (id: string, name: string) =>
+    apiRequest<ApiEnvelope<ApiClientRecord>>(`/v1/clients/${enc(id)}`, { method: 'PATCH', body: { name } }),
+  remove: (id: string) => apiRequest(`/v1/clients/${enc(id)}`, { method: 'DELETE' }),
+};
+
+export interface ApiLogRecord {
+  id: string;
+  timestamp?: string;
+  created_at?: string;
+  monitor_id?: string | null;
+  platform_id?: string | null;
+  monitor_name?: string | null;
+  platform_name?: string | null;
+  level?: string | null;
+  severity?: string | null;
+  status?: string | null;
+  result?: string | null;
+  message?: string | null;
+  response_time_ms?: number | null;
+}
+
+export const logsApi = {
+  list: (organizationId: string, params: Record<string, string | number | boolean | null | undefined>) =>
+    apiRequest<unknown>(`/v1/logs${buildQuery({ organization_id: organizationId, ...params })}`),
+};

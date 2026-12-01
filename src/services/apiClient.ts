@@ -190,6 +190,9 @@ export const getUserMessage = (error: unknown, fallback = 'Something went wrong.
   return fallback;
 };
 
+export const isMissingEndpoint = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 404 || error.status === 405);
+
 /**
  * Maps backend field errors onto form fields, e.g. `{ target: 'url' }`.
  * Returns an empty object when the error has no field-level details.
