@@ -1,5 +1,6 @@
 /**
- * A client groups platforms together. Backed by the API's "projects".
+ * A client groups platforms together. Read from the clients API when available,
+ * otherwise backed by the API's "projects".
  */
 export interface Client {
   id: string;
