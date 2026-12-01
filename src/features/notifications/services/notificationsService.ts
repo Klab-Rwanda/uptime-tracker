@@ -1,5 +1,5 @@
 import { getActiveOrganizationId, requireOrganizationId } from '../../../services/organizationStore';
-import { channelsApi, paginate, type ApiChannel, type ChannelType } from '../../../services/monitoringApi';
+import { channelSecretsApi, channelsApi, paginate, type ApiChannel, type ChannelType } from '../../../services/monitoringApi';
 import { UserFacingError } from '../../../services/apiClient';
 import { listAllIncidents } from '../../logs-incidents/services/logsIncidentsService';
 import type { Incident } from '../../logs-incidents/types/logsIncidents.types';
@@ -178,6 +178,25 @@ export const notificationsService = {
   },
 
   deleteChannel: (id: string) => channelsApi.remove(id),
+
+  /** Rename a channel and, if a new destination is given, replace its settings. */
+  updateChannel: async (
+    channel: NotificationChannel,
+    changes: { name: string; destination: string },
+  ): Promise<NotificationChannel> => {
+    if (!changes.name.trim()) throw new UserFacingError('Give this channel a name.');
+    const body: { name: string; config?: Record<string, unknown> } = { name: changes.name.trim() };
+    if (changes.destination.trim()) {
+      body.config = buildConfig(channel.type as ChannelType, changes.destination);
+    }
+    return toChannel(await channelsApi.update(channel.id, body));
+  },
+
+  /** Issues a new webhook signing secret. The secret is only returned once. */
+  rotateSecret: async (id: string): Promise<string | null> => {
+    const channel = await channelSecretsApi.rotateSecret(id);
+    return channel.signing_secret ?? null;
+  },
 
   /** Sends a test alert. Returns a message describing the outcome. */
   testChannel: async (id: string): Promise<{ ok: boolean; message: string }> => {
