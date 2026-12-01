@@ -6,9 +6,15 @@ import { platformService } from '../services/platformService';
 import { platformDetailsService } from '../services/platformDetailsService';
 import { StatusBadge } from '../components/StatusBadge';
 import { AvailabilityMetrics } from '../components/AvailabilityMetrics';
+import { UptimeChart } from '../components/UptimeChart';
+import { useUptime } from '../hooks/useUptime';
+import { PERIODS } from '../utils/uptime.utils';
+import type { UptimePeriod } from '../../../services/monitoringApi';
 import { MonitoringHistory } from '../components/MonitoringHistory';
-import { formatDateTime, formatInterval } from '../utils/platform.utils';
+import { checkTypeLabel, formatDateTime, formatInterval } from '../utils/platform.utils';
 import { useApiData } from '../../../hooks/useApiData';
+import { useRealtimeEvent } from '../../../contexts/RealtimeContext';
+import { LIVE, isAboutMonitor } from '../../../services/realtimeEvents';
 import { useOrganization } from '../../../contexts/OrganizationContext';
 import { canEdit } from '../../client/services/organizationsService';
 import { getUserMessage } from '../../../services/apiClient';
@@ -32,9 +38,21 @@ export const PlatformDetailsPage = () => {
   const checks = useApiData(() => platformDetailsService.getCheckSummary(platformId), [platformId], {
     enabled: Boolean(platformId),
     errorMessage: 'We could not load the check history for this platform.',
+    liveEvents: LIVE.checks,
+    liveFilter: isAboutMonitor(platformId),
+  });
+
+  // Someone deleted this platform elsewhere: leave the page instead of showing stale data.
+  useRealtimeEvent(['monitor.deleted'], () => navigate('/platforms', { replace: true }), {
+    filter: isAboutMonitor(platformId),
+    debounceMs: 0,
   });
 
   const [busy, setBusy] = useState<string | null>(null);
+  const [period, setPeriod] = useState<UptimePeriod>('24h');
+  const uptime = useUptime(platformId, period);
+  // null data (endpoint not available) falls back to stats from recent checks.
+  const hasUptime = !uptime.loading && !uptime.error && uptime.data !== null;
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const refreshAll = async () => {
@@ -87,14 +105,18 @@ export const PlatformDetailsPage = () => {
                 <h1 className="truncate text-2xl font-bold text-gray-900 dark:text-white">{platform.name}</h1>
                 <StatusBadge status={platform.status} />
               </div>
-              <a
-                href={platform.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="mt-1 block truncate text-sm text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                {platform.url}
-              </a>
+              {platform.checkType === 'http' ? (
+                <a
+                  href={platform.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="mt-1 block truncate text-sm text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  {platform.url}
+                </a>
+              ) : (
+                <p className="mt-1 truncate font-mono text-sm text-gray-600 dark:text-gray-300">{platform.url}</p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void refreshAll()} className={buttonClasses.secondary}>
@@ -189,14 +211,52 @@ export const PlatformDetailsPage = () => {
               )}
             </Detail>
             <Detail label="Checked">{formatInterval(platform.monitoringInterval)}</Detail>
+            <Detail label="Check type">{checkTypeLabel(platform.type)}</Detail>
             <Detail label="Timeout">{platform.timeoutSeconds} seconds</Detail>
+            <Detail label="Retries">
+              {platform.retries === 0 ? 'None' : `${platform.retries} × every ${platform.retryIntervalSeconds}s`}
+            </Detail>
+            {platform.checkType === 'http' && (
+              <>
+                <Detail label="Accepted codes">{platform.acceptedStatusCodes?.length ? platform.acceptedStatusCodes.join(', ') : '200'}</Detail>
+                <Detail label="Must contain">{platform.expectedKeyword ? `“${platform.expectedKeyword}”` : '—'}</Detail>
+              </>
+            )}
             <Detail label="Last checked">{platform.lastChecked ? formatDateTime(platform.lastChecked) : 'Not checked yet'}</Detail>
           </dl>
         </section>
 
         <section className={`${cardClass} p-6`}>
-          <h2 className="mb-4 text-base font-semibold text-gray-900 dark:text-white">Performance</h2>
-          {checks.loading ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">{hasUptime ? 'Uptime' : 'Performance'}</h2>
+            {(hasUptime || uptime.loading) && (
+              <div className="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900" role="tablist" aria-label="Uptime period">
+                {PERIODS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={period === p.value}
+                    onClick={() => setPeriod(p.value)}
+                    className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+                      period === p.value
+                        ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                        : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {uptime.loading ? (
+            <LoadingState label="Loading uptime…" />
+          ) : uptime.error ? (
+            <ErrorState title="Uptime unavailable" message={uptime.error} onRetry={() => void uptime.reload()} />
+          ) : uptime.data ? (
+            <UptimeChart uptime={uptime.data} period={period} />
+          ) : checks.loading ? (
             <LoadingState label="Loading checks…" />
           ) : checks.error ? (
             <ErrorState title="Check history unavailable" message={checks.error} onRetry={() => void checks.reload()} />
