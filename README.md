@@ -36,10 +36,11 @@ UpTime Tracker is a frontend application for monitoring service uptime. This rep
    ```
 
    The default `VITE_API_URL=/api` uses the Vite development/preview proxy to reach the hosted
-   PulseMonitor API without browser CORS errors. For production, configure your hosting platform
-   to reverse-proxy `/api/*` to `https://uptime-tracker-api.onrender.com/*`, or configure the API
-   to allow your deployed frontend origin. The dashboard and authentication use this API; some
-   other feature areas still use local mock data.
+   PulseMonitor API without browser CORS errors. In production either set `VITE_API_URL` to
+   `https://uptime-tracker-api.onrender.com` and `VITE_WS_URL` to
+   `wss://uptime-tracker-api.onrender.com`, or keep `/api` and configure your host to reverse-proxy
+   `/api/*` to the API. `VITE_*` values are baked into the build, so redeploy after changing them.
+   The backend must allow your deployed frontend origin.
 
 ## Available scripts
 
@@ -75,19 +76,19 @@ for each feature area.
 |---------|------------|--------|-------|
 | Platforms (Monitors) | `GET/POST/PATCH/DELETE /v1/monitors/*` | ✅ Implemented | `src/features/platform/services/platformService.ts` |
 | Incidents | `GET/POST/PATCH/DELETE /v1/incidents/*`, `POST /v1/incidents/{id}/resolve` | ✅ Implemented | `src/features/logs-incidents/services/logsIncidentsService.ts` |
-| Clients | `GET/POST/PATCH/DELETE /v1/clients/*` | ⚠️ Not documented | Endpoints not in public API spec — add to backend or map to `/v1/organizations/*` |
-| Logs | `GET /v1/logs/*` | ⚠️ Not documented | Endpoints not in public API spec — add to backend when available |
+| Clients | `GET/POST/PATCH/DELETE /v1/clients/*` | ✅ Frontend ready | Falls back to `/v1/projects/*` while the backend spec has no clients resource |
+| Logs | `GET /v1/logs` | ✅ Frontend ready | Falls back to monitor heartbeats while the backend spec has no logs resource |
 | Notification Channels | `GET/POST/PATCH/DELETE /v1/notification-channels/*` | ✅ Implemented | `src/features/notifications/services/notificationsService.ts` |
-| Notification Preferences | `GET/PATCH /v1/notification-preferences/*` | ❌ Not implemented | Throws "not yet implemented" error |
-| Mark as Read | `POST /v1/notifications/{id}/read` | ❌ Not implemented | Throws "not yet implemented" error |
+| Notifications feed | `GET /v1/notifications`, `POST /v1/notifications/{id}/read`, `POST /v1/notifications/read-all` | ✅ Frontend ready | Falls back to incidents with device-local read state while the backend spec has no notifications resource |
+| Notification Preferences | `GET/PATCH /v1/notification-preferences` | ✅ Frontend ready | Falls back to local defaults while the backend spec has no preferences resource |
 
 ### Adding missing backend endpoints
 
-If an endpoint is missing, either:
-
-1. **Add it to the backend** (PulseMonitor API at `uptime-tracker-api.onrender.com`), then update the corresponding service file to call it.
-2. **Map to an existing endpoint** (e.g., clients → organizations), then update the service file accordingly.
-3. **Flag as "not yet implemented"** — keep the throwing stub in the service and update this table.
+The backend OpenAPI spec does not yet publish clients, logs, notifications or notification-preference
+resources. Each feature service calls the intended endpoint first and falls back on `404`/`405` to the
+closest documented resource (clients → projects, logs → heartbeats, notifications → incidents,
+preferences → local defaults). Add the endpoints to the backend and the frontend will use them
+automatically without a code change.
 
 ## License
 
