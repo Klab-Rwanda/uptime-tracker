@@ -8,7 +8,9 @@ import {
   type ApiProject,
   type MonitorStatus,
 } from '../../../services/monitoringApi';
-import type { Platform, PlatformFilters, PlatformFormData, PlatformListResponse, PlatformStatus } from '../types/platform.types';
+import type { CheckType, Platform, PlatformFilters, PlatformFormData, PlatformListResponse, PlatformStatus } from '../types/platform.types';
+
+const toCheckType = (type: string): CheckType => (type === 'tcp' || type === 'dns' ? type : 'http');
 
 const STATUS_FROM_API: Record<string, PlatformStatus> = {
   up: 'online',
@@ -26,6 +28,20 @@ const STATUS_TO_API: Record<PlatformStatus, MonitorStatus> = {
   maintenance: 'maintenance',
 };
 
+/** Applies a live `monitor.checked` event to a platform already on screen. */
+export const applyCheckEvent = (platform: Platform, data: Record<string, unknown>): Platform => {
+  const status = typeof data.status === 'string' ? STATUS_FROM_API[data.status] : undefined;
+  return {
+    ...platform,
+    status: platform.isActive && status ? status : platform.status,
+    lastChecked: typeof data.checked_at === 'string' ? data.checked_at : platform.lastChecked,
+    responseTime:
+      typeof data.response_time_ms === 'number' || data.response_time_ms === null
+        ? (data.response_time_ms as number | null)
+        : platform.responseTime,
+  };
+};
+
 export const toPlatform = (
   monitor: ApiMonitor,
   projects: Map<string, string> = new Map(),
@@ -35,12 +51,18 @@ export const toPlatform = (
   name: monitor.name,
   url: monitor.target,
   type: monitor.type,
+  checkType: toCheckType(monitor.type),
   status: monitor.is_active ? STATUS_FROM_API[monitor.status] ?? 'pending' : 'paused',
   isActive: monitor.is_active,
   clientId: monitor.project_id ?? null,
   clientName: monitor.project_id ? projects.get(monitor.project_id) ?? null : null,
   monitoringInterval: monitor.interval_seconds,
   timeoutSeconds: monitor.timeout_seconds,
+  retries: monitor.retries,
+  retryIntervalSeconds: monitor.retry_interval_seconds,
+  method: monitor.method ?? null,
+  acceptedStatusCodes: monitor.accepted_status_codes ?? null,
+  expectedKeyword: monitor.expected_keyword ?? null,
   notificationChannelIds: monitor.notification_channel_ids ?? [],
   lastChecked: latest?.checked_at ?? null,
   responseTime: latest?.response_time_ms ?? null,
@@ -60,7 +82,42 @@ const fetchLatest = async (monitorIds: string[]) => {
   return map;
 };
 
-const monitorTypeFor = (url: string) => (url.trim().toLowerCase().startsWith('https://') ? 'https' : 'http');
+const monitorTypeFor = (data: PlatformFormData) => {
+  if (data.checkType !== 'http') return data.checkType;
+  return data.url.trim().toLowerCase().startsWith('https://') ? 'https' : 'http';
+};
+
+/** Empty input means the default, sent explicitly so an edit can reset earlier codes. */
+export const DEFAULT_STATUS_CODES = [200];
+
+export const parseStatusCodes = (value: string): number[] => {
+  const codes = value
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number);
+  return codes.length ? codes : DEFAULT_STATUS_CODES;
+};
+
+/**
+ * Fields shared by create and update. The API treats `null` as "unchanged" on
+ * update, so cleared values are sent as an empty string / default list instead.
+ */
+const checkSettings = (data: PlatformFormData) => {
+  const http = data.checkType === 'http';
+  return {
+    name: data.name.trim(),
+    target: data.url.trim(),
+    project_id: data.clientId,
+    interval_seconds: data.monitoringInterval,
+    timeout_seconds: data.timeoutSeconds,
+    retries: data.retries,
+    retry_interval_seconds: data.retryIntervalSeconds,
+    notification_channel_ids: data.notificationChannelIds,
+    method: http ? data.method : undefined,
+    accepted_status_codes: http ? parseStatusCodes(data.acceptedStatusCodes) : null,
+    expected_keyword: http ? data.expectedKeyword.trim() : null,
+  };
+};
 
 export const platformService = {
   /** All monitors in the current organization, without heartbeat data (cheap). */
@@ -118,27 +175,14 @@ export const platformService = {
     const organizationId = requireOrganizationId();
     const monitor = await monitorsApi.create({
       organization_id: organizationId,
-      project_id: data.clientId,
-      name: data.name.trim(),
-      type: monitorTypeFor(data.url),
-      target: data.url.trim(),
-      method: 'GET',
-      interval_seconds: data.monitoringInterval,
-      timeout_seconds: data.timeoutSeconds,
-      notification_channel_ids: data.notificationChannelIds,
+      type: monitorTypeFor(data),
+      ...checkSettings(data),
     });
     return toPlatform(monitor);
   },
 
   updatePlatform: async (id: string, data: PlatformFormData): Promise<Platform> => {
-    const monitor = await monitorsApi.update(id, {
-      name: data.name.trim(),
-      target: data.url.trim(),
-      project_id: data.clientId,
-      interval_seconds: data.monitoringInterval,
-      timeout_seconds: data.timeoutSeconds,
-      notification_channel_ids: data.notificationChannelIds,
-    });
+    const monitor = await monitorsApi.update(id, checkSettings(data));
     return toPlatform(monitor);
   },
 

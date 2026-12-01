@@ -42,7 +42,14 @@ export const PlatformEditPage = () => {
               monitoringInterval: platform.monitoringInterval,
               timeoutSeconds: platform.timeoutSeconds,
               notificationChannelIds: platform.notificationChannelIds,
+              checkType: platform.checkType,
+              retries: platform.retries,
+              retryIntervalSeconds: platform.retryIntervalSeconds,
+              method: platform.method ?? 'GET',
+              acceptedStatusCodes: platform.acceptedStatusCodes?.join(', ') ?? '',
+              expectedKeyword: platform.expectedKeyword ?? '',
             }}
+            lockCheckType
             submitLabel="Save changes"
             onSubmit={async (data) => {
               await platformService.updatePlatform(platformId, data);
