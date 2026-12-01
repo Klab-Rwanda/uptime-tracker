@@ -10,6 +10,10 @@ import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { SignUpPage } from './features/auth/pages/SignUpPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
+import { AdminLayout, AdminPage } from './features/admin';
+import { AdminAuthProvider } from './features/admin/auth/AdminAuthContext';
+import { AdminProtectedRoute } from './features/admin/auth/AdminProtectedRoute';
+import { AdminLoginPage } from './features/admin/pages/AdminLoginPage';
 
 const protectedAppRoutes = [
   ...platformRoutes,
@@ -49,6 +53,18 @@ const router = createBrowserRouter([
       {
         path: 'forgot-password',
         element: <ForgotPasswordPage />,
+      },
+      {
+        path: 'admin',
+        element: <AdminAuthProvider><Outlet /></AdminAuthProvider>,
+        children: [
+          { path: 'login', element: <AdminLoginPage /> },
+          {
+            path: '',
+            element: <AdminProtectedRoute><AdminLayout /></AdminProtectedRoute>,
+            children: [{ index: true, element: <AdminPage /> }, { path: ':section', element: <AdminPage /> }, { path: ':section/:id', element: <AdminPage /> }],
+          },
+        ],
       },
     ],
   },

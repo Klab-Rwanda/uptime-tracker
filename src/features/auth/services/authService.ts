@@ -68,6 +68,15 @@ export const authService = {
     }
   },
 
+  getCurrentUser: async (): Promise<AuthUser | null> => {
+    const session = authService.getSession();
+    if (!session) return null;
+    const profileResponse = await apiRequest<unknown>('/v1/auth/me');
+    const user = toAuthUser(profileResponse);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...session, user }));
+    return user;
+  },
+
   login: async (credentials: LoginCredentials): Promise<{ user: AuthUser }> => {
     const tokenResponse = await apiRequest<TokenEnvelope>('/v1/auth/login', {
       method: 'POST',
