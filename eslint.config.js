@@ -13,9 +13,6 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
-      parserOptions: {
-        project: ['./tsconfig.json', './tsconfig.node.json'],
-      },
     },
     plugins: {
       'react-hooks': reactHooks,

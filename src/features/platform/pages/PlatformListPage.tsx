@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, RefreshCw, Server } from 'lucide-react';
 import { usePlatforms } from '../hooks/usePlatforms';
+import { useOrganizationUptime } from '../hooks/useUptime';
 import { platformService } from '../services/platformService';
 import type { Platform, PlatformStatus } from '../types/platform.types';
 import { PlatformTable } from '../components/PlatformTable';
@@ -41,6 +42,9 @@ export const PlatformListPage = () => {
     page,
     limit: PAGE_SIZE,
   });
+
+  // Hidden (null) until the backend provides organization-wide uptime.
+  const { uptime } = useOrganizationUptime('24h');
 
   const hasFilters = Boolean(debouncedSearch) || status !== 'all' || clientId !== 'all';
 
@@ -156,6 +160,7 @@ export const PlatformListPage = () => {
                   platforms={platforms}
                   busyId={busyId}
                   canEdit={editable}
+                  uptime={uptime}
                   onEdit={(id) => navigate(`/monitor/edit/${id}`)}
                   onDelete={handleDelete}
                   onTogglePause={handleTogglePause}

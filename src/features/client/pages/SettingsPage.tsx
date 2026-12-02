@@ -70,7 +70,7 @@ export const SettingsPage = () => {
     try {
       await organizationsService.leaveOrganization(organization.id);
       await reloadOrganizations();
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setLeaveError(getUserMessage(err, 'We could not remove you from this organization. Please try again.'));
       setLeaving(false);

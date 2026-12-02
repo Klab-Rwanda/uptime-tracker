@@ -10,6 +10,10 @@ import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { SignUpPage } from './features/auth/pages/SignUpPage';
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
+import { statusPagesRoutes } from './features/status-pages/statusPagesRouter';
+import { PublicStatusPage } from './features/status-pages/pages/PublicStatusPage';
+import { adminRoutes } from './features/admin/adminRouter';
+import { AcceptInvitationPage } from './features/admin/pages/AcceptInvitationPage';
 import { LandingPage } from './features/auth/pages/LandingPage';
 import { AdminLayout, AdminPage } from './features/admin';
 import { AdminAuthProvider } from './features/admin/auth/AdminAuthContext';
@@ -21,7 +25,15 @@ const protectedAppRoutes = [
   ...clientRoutes,
   ...logsIncidentsRoutes,
   ...notificationsRoutes,
+  ...statusPagesRoutes,
+  ...adminRoutes,
 ];
+
+const acceptInvitation = (
+  <ProtectedRoute>
+    <AcceptInvitationPage />
+  </ProtectedRoute>
+);
 
 const router = createBrowserRouter([
   {
@@ -59,6 +71,14 @@ const router = createBrowserRouter([
         path: 'forgot-password',
         element: <ForgotPasswordPage />,
       },
+      // Public status page: no sign-in required.
+      { path: 'status/:slug', element: <PublicStatusPage /> },
+      // Invitation links from emails. Several shapes are accepted because the
+      // backend's email template decides the exact link format.
+      { path: 'invitations/accept', element: acceptInvitation },
+      { path: 'invitations/:token', element: acceptInvitation },
+      { path: 'invite/:token', element: acceptInvitation },
+      { path: 'accept-invitation', element: acceptInvitation },
       {
         path: 'admin',
         element: <AdminAuthProvider><Outlet /></AdminAuthProvider>,

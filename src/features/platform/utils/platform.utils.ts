@@ -59,37 +59,74 @@ export const INTERVAL_OPTIONS = [
 
 export const TIMEOUT_OPTIONS = [5, 10, 15, 30].map((value) => ({ value, label: `${value} seconds` }));
 
+export const CHECK_TYPES = [
+  {
+    value: 'http' as const,
+    label: 'Website / API (HTTP)',
+    targetLabel: 'URL to check',
+    placeholder: 'https://example.com',
+    hint: 'We request this URL and expect a successful response.',
+  },
+  {
+    value: 'tcp' as const,
+    label: 'Server port (TCP)',
+    targetLabel: 'Host and port',
+    placeholder: 'db.example.com:5432',
+    hint: 'We check that the port accepts connections, e.g. a database or mail server.',
+  },
+  {
+    value: 'dns' as const,
+    label: 'Domain name (DNS)',
+    targetLabel: 'Domain',
+    placeholder: 'example.com',
+    hint: 'We check that the domain resolves. Enter the domain only, without https://.',
+  },
+];
+
+export const checkTypeLabel = (type: string) =>
+  type === 'tcp' ? 'TCP port' : type === 'dns' ? 'DNS' : type === 'https' ? 'HTTPS' : 'HTTP';
+
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+
 export const validatePlatformForm = (data: {
+  checkType: 'http' | 'tcp' | 'dns';
   name: string;
   url: string;
-  type?: 'http' | 'https' | 'dns' | 'tcp';
-  tcpPort?: number;
   monitoringInterval: number;
+  acceptedStatusCodes?: string;
 }): { valid: boolean; errors: Record<string, string> } => {
   const errors: Record<string, string> = {};
 
-  if (!data.name.trim()) errors.name = 'Give this platform a name.';
+  if (!data.name.trim()) errors.name = 'Give this monitor a name.';
   else if (data.name.trim().length > 255) errors.name = 'Name must be 255 characters or fewer.';
 
   const target = data.url.trim();
-  const type = data.type ?? 'http';
-  if (!target) {
-    errors.url = type === 'http' || type === 'https' ? 'Enter the full address to monitor.' : 'Enter a hostname to monitor.';
-  } else if (type === 'http' || type === 'https') {
-    try {
-      const parsed = new URL(target);
-      if (parsed.protocol !== `${type}:`) errors.url = `Enter a full ${type.toUpperCase()} address.`;
-    } catch {
-      errors.url = `Enter a full ${type.toUpperCase()} address, e.g. ${type}://example.com.`;
+  if (data.checkType === 'http') {
+    if (!target) errors.url = 'Enter the URL to monitor.';
+    else {
+      try {
+        const parsed = new URL(target);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          errors.url = 'The URL must start with http:// or https://.';
+        }
+      } catch {
+        errors.url = 'Enter a full URL, e.g. https://example.com.';
+      }
     }
-  } else if (type === 'dns' || type === 'tcp') {
-    const hostname = type === 'tcp' ? target : target;
-    if (!/^(?=.{1,253}$)(?!-)[a-zA-Z0-9.-]+(?<!-)\.?$/.test(hostname) || hostname.includes('..')) {
-      errors.url = 'Enter a valid hostname, such as example.com.';
+    const codes = (data.acceptedStatusCodes ?? '').split(/[\s,]+/).filter(Boolean);
+    if (codes.some((c) => !/^\d{3}$/.test(c) || Number(c) < 100 || Number(c) > 599)) {
+      errors.acceptedStatusCodes = 'Use 3-digit HTTP codes separated by commas, e.g. 200, 204.';
     }
-    if (type === 'tcp' && (!Number.isInteger(data.tcpPort) || (data.tcpPort ?? 0) < 1 || (data.tcpPort ?? 0) > 65535)) {
-      errors.tcpPort = 'Enter a port from 1 to 65535.';
+  } else if (data.checkType === 'tcp') {
+    const match = target.match(/^(.+):(\d{1,5})$/);
+    if (!target) errors.url = 'Enter a host and port.';
+    else if (!match || !HOSTNAME.test(match[1].replace(/^\[|\]$/g, '')) || Number(match[2]) < 1 || Number(match[2]) > 65535) {
+      errors.url = 'Use the format host:port, e.g. db.example.com:5432.';
     }
+  } else {
+    if (!target) errors.url = 'Enter a domain name.';
+    else if (/^[a-z]+:\/\//i.test(target) || target.includes('/')) errors.url = 'Enter only the domain, e.g. example.com — no https:// or path.';
+    else if (!HOSTNAME.test(target)) errors.url = 'Enter a valid domain, e.g. example.com.';
   }
 
   if (!data.monitoringInterval || data.monitoringInterval < 10) {

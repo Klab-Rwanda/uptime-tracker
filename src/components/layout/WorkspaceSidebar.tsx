@@ -4,6 +4,10 @@ import {
   AlertTriangle,
   Bell,
   Briefcase,
+  CalendarClock,
+  Globe,
+  History,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Server,
@@ -29,7 +33,14 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Incidents', path: '/incidents', icon: AlertTriangle },
   { label: 'Check logs', path: '/logs', icon: Activity },
   { label: 'Notifications', path: '/notifications', icon: Bell },
+  { label: 'Status pages', path: '/status-pages', icon: Globe },
+  { label: 'Maintenance', path: '/maintenance', icon: CalendarClock },
+];
+
+const ADMIN_ITEMS: NavItem[] = [
   { label: 'Team', path: '/company/team', icon: Users },
+  { label: 'API keys', path: '/api-keys', icon: KeyRound },
+  { label: 'Activity log', path: '/activity', icon: History },
   { label: 'Settings', path: '/settings', icon: SettingsIcon },
 ];
 
@@ -90,24 +101,36 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean;
           </div>
         )}
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
-          {NAV_ITEMS.map(({ label, path, icon: Icon, end }) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={end}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
-                    : 'text-gray-700 hover:bg-gray-50 hover:text-indigo-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-indigo-400'
-                }`
-              }
-            >
-              <Icon size={18} strokeWidth={2} />
-              <span>{label}</span>
-            </NavLink>
+        <nav className="flex-1 overflow-y-auto px-2 py-3">
+          {[
+            { heading: null, items: NAV_ITEMS },
+            { heading: 'Organization', items: ADMIN_ITEMS },
+          ].map(({ heading, items }) => (
+            <div key={heading ?? 'main'} className={heading ? 'mt-4' : ''}>
+              {heading && (
+                <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">{heading}</p>
+              )}
+              <div className="space-y-0.5">
+                {items.map(({ label, path, icon: Icon, end }) => (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    end={end}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
+                          : 'text-gray-700 hover:bg-gray-50 hover:text-indigo-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-indigo-400'
+                      }`
+                    }
+                  >
+                    <Icon size={18} strokeWidth={2} />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
 

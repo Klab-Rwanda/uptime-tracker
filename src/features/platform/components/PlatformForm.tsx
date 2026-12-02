@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { PlatformFormData } from '../types/platform.types';
-import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS, validatePlatformForm } from '../utils/platform.utils';
+import type { CheckType, PlatformFormData } from '../types/platform.types';
+import { CHECK_TYPES, INTERVAL_OPTIONS, TIMEOUT_OPTIONS, validatePlatformForm } from '../utils/platform.utils';
 import { ClientSelect } from './ClientSelect';
 import { useChannels } from '../../notifications/hooks/useChannels';
 import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
@@ -11,6 +12,8 @@ import { selectClass } from '../../../components/ui/Pagination';
 
 interface PlatformFormProps {
   initialData?: Partial<PlatformFormData>;
+  /** The check type can't be changed after creation. */
+  lockCheckType?: boolean;
   submitLabel?: string;
   onSubmit: (data: PlatformFormData) => Promise<void>;
   onCancel: () => void;
@@ -22,23 +25,53 @@ const API_FIELD_MAP = {
   target: 'url',
   interval_seconds: 'monitoringInterval',
   timeout_seconds: 'timeoutSeconds',
-  project_id: 'clientId',
+  project_id: 'project_id',
+  retries: 'retries',
+  retry_interval_seconds: 'retryIntervalSeconds',
+  accepted_status_codes: 'acceptedStatusCodes',
+  expected_keyword: 'expectedKeyword',
+  method: 'method',
+  // TCP/DNS target errors come back without a field name.
+  '': 'url',
 };
+
+const ADVANCED_FIELDS = ['retries', 'retryIntervalSeconds', 'acceptedStatusCodes', 'expectedKeyword', 'method'];
+
+const RETRY_INTERVAL_OPTIONS = [10, 30, 60, 120, 300].map((v) => ({
+  value: v,
+  label: v < 60 ? `${v} seconds` : `${v / 60} minute${v === 60 ? '' : 's'}`,
+}));
+
+const label = 'mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300';
 
 const withCurrent = (options: { value: number; label: string }[], current: number, unit: string) =>
   options.some((o) => o.value === current) ? options : [...options, { value: current, label: `${current} ${unit}` }];
 
-export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubmit, onCancel, requireProject = false }: PlatformFormProps) => {
+export const PlatformForm = ({
+  initialData,
+  lockCheckType = false,
+  submitLabel = 'Save monitor',
+  onSubmit,
+  onCancel,
+  requireProject = false,
+}: PlatformFormProps) => {
   const [formData, setFormData] = useState<PlatformFormData>({
     name: initialData?.name ?? '',
     url: initialData?.url ?? '',
-    type: initialData?.type ?? 'http',
-    tcpPort: initialData?.tcpPort ?? 443,
     clientId: initialData?.clientId ?? null,
     monitoringInterval: initialData?.monitoringInterval ?? 60,
     timeoutSeconds: initialData?.timeoutSeconds ?? 10,
     notificationChannelIds: initialData?.notificationChannelIds ?? [],
+    checkType: initialData?.checkType ?? 'http',
+    retries: initialData?.retries ?? 2,
+    retryIntervalSeconds: initialData?.retryIntervalSeconds ?? 30,
+    method: initialData?.method ?? 'GET',
+    acceptedStatusCodes: initialData?.acceptedStatusCodes ?? '',
+    expectedKeyword: initialData?.expectedKeyword ?? '',
   });
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const typeInfo = CHECK_TYPES.find((t) => t.value === formData.checkType) ?? CHECK_TYPES[0];
+  const isHttp = formData.checkType === 'http';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,6 +101,7 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubm
     const { valid, errors: validationErrors } = validatePlatformForm(formData);
     if (requireProject && !formData.clientId) validationErrors.project_id = 'Select a project for this monitor.';
     setErrors(validationErrors);
+    if (validationErrors.acceptedStatusCodes) setShowAdvanced(true);
     if (!valid || (requireProject && !formData.clientId)) return;
 
     setSaving(true);
@@ -77,9 +111,10 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubm
       const fieldErrors = getFieldErrors(err, API_FIELD_MAP);
       if (Object.keys(fieldErrors).length > 0) {
         setErrors(fieldErrors);
+        if (Object.keys(fieldErrors).some((f) => ADVANCED_FIELDS.includes(f))) setShowAdvanced(true);
         setFormError('Please fix the highlighted fields.');
       } else {
-        setFormError(getUserMessage(err, 'We could not save this platform. Please try again.'));
+        setFormError(getUserMessage(err, 'We could not save this monitor. Please try again.'));
       }
     } finally {
       setSaving(false);
@@ -92,6 +127,45 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubm
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
       {formError && <InlineAlert tone="error">{formError}</InlineAlert>}
+
+      <fieldset>
+        <legend className={label}>What should we check?</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {CHECK_TYPES.map((t) => {
+            const selected = formData.checkType === t.value;
+            const locked = lockCheckType && !selected;
+            return (
+              <label
+                key={t.value}
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition ${
+                  selected
+                    ? 'border-indigo-500 bg-indigo-50 font-medium text-indigo-800 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-indigo-200'
+                    : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/40'
+                } ${locked ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="radio"
+                  name="check-type"
+                  value={t.value}
+                  checked={selected}
+                  disabled={locked}
+                  onChange={() => {
+                    update('checkType', t.value as CheckType);
+                    update('url', '');
+                  }}
+                  className="text-indigo-600 focus:ring-indigo-500"
+                />
+                {t.label}
+              </label>
+            );
+          })}
+        </div>
+        {lockCheckType && (
+          <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+            The check type can't be changed. Create a new monitor to use a different type.
+          </p>
+        )}
+      </fieldset>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div>
@@ -111,35 +185,27 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubm
         </div>
 
         <div>
-          <label htmlFor="monitor-type" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Monitor type</label>
-          <select id="monitor-type" value={formData.type} disabled={Boolean(initialData?.type)} onChange={(e) => update('type', e.target.value as PlatformFormData['type'])} className={selectClass}>
-            <option value="http">URL (HTTP)</option><option value="https">URL (HTTPS)</option><option value="dns">DNS</option><option value="tcp">TCP</option>
-          </select>
-        </div>
-      </div>
-
-      <div className={formData.type === 'tcp' ? 'grid gap-6 sm:grid-cols-2' : ''}>
-        <div>
           <label htmlFor="platform-url" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-            {formData.type === 'http' || formData.type === 'https' ? 'Full address to check' : 'Hostname'}
+            {typeInfo.targetLabel}
           </label>
           <input
             id="platform-url"
-            type={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
-            inputMode={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
+            type={isHttp ? 'url' : 'text'}
+            inputMode={isHttp ? 'url' : 'text'}
+            autoCapitalize="none"
+            spellCheck={false}
             value={formData.url}
             onChange={(e) => update('url', e.target.value)}
             className={fieldClass('url')}
-            placeholder={formData.type === 'http' ? 'http://example.com' : formData.type === 'https' ? 'https://example.com' : 'example.com'}
+            placeholder={typeInfo.placeholder}
             aria-invalid={!!errors.url}
           />
-          {errors.url && <p className="mt-1.5 text-xs text-red-600">{errors.url}</p>}
+          {errors.url ? (
+            <p className="mt-1.5 text-xs text-red-600">{errors.url}</p>
+          ) : (
+            <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{typeInfo.hint}</p>
+          )}
         </div>
-        {formData.type === 'tcp' && <div>
-          <label htmlFor="tcp-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Port</label>
-          <input id="tcp-port" type="number" min="1" max="65535" value={formData.tcpPort ?? ''} onChange={(e) => update('tcpPort', Number(e.target.value))} className={fieldClass('tcpPort')} aria-invalid={!!errors.tcpPort} />
-          {errors.tcpPort && <p className="mt-1.5 text-xs text-red-600">{errors.tcpPort}</p>}
-        </div>}
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -185,6 +251,110 @@ export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubm
           <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} label="Project" required={requireProject} />
           {errors.project_id && <p className="mt-1.5 text-xs text-red-600">{errors.project_id}</p>}
         </div>
+      </div>
+
+      <div className="rounded-lg border border-gray-200 dark:border-gray-700">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          aria-expanded={showAdvanced}
+          className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-gray-700 dark:text-gray-300"
+        >
+          Advanced settings
+          <ChevronDown size={16} className={`transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+        </button>
+        {showAdvanced && (
+          <div className="grid gap-5 border-t border-gray-200 p-4 dark:border-gray-700 md:grid-cols-2">
+            <div>
+              <label htmlFor="platform-retries" className={label}>Retries before marking down</label>
+              <select
+                id="platform-retries"
+                value={formData.retries}
+                onChange={(e) => update('retries', Number(e.target.value))}
+                className={selectClass}
+              >
+                {[0, 1, 2, 3, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? 'None (alert on first failure)' : `${n} ${n === 1 ? 'retry' : 'retries'}`}
+                  </option>
+                ))}
+              </select>
+              {errors.retries && <p className="mt-1.5 text-xs text-red-600">{errors.retries}</p>}
+            </div>
+            <div>
+              <label htmlFor="platform-retry-interval" className={label}>Time between retries</label>
+              <select
+                id="platform-retry-interval"
+                value={formData.retryIntervalSeconds}
+                onChange={(e) => update('retryIntervalSeconds', Number(e.target.value))}
+                disabled={formData.retries === 0}
+                className={selectClass}
+              >
+                {withCurrent(RETRY_INTERVAL_OPTIONS, formData.retryIntervalSeconds, 'seconds').map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {isHttp && (
+              <>
+                <div>
+                  <label htmlFor="platform-method" className={label}>Request method</label>
+                  <select
+                    id="platform-method"
+                    value={formData.method}
+                    onChange={(e) => update('method', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="GET">GET</option>
+                    <option value="HEAD">HEAD (faster, no page body)</option>
+                  </select>
+                  {formData.method === 'HEAD' && formData.expectedKeyword.trim() !== '' && (
+                    <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
+                      HEAD requests have no page body, so the text check below won't work.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="platform-codes" className={label}>Accepted status codes</label>
+                  <input
+                    id="platform-codes"
+                    value={formData.acceptedStatusCodes}
+                    onChange={(e) => update('acceptedStatusCodes', e.target.value)}
+                    placeholder="200 (default)"
+                    className={fieldClass('acceptedStatusCodes')}
+                  />
+                  {errors.acceptedStatusCodes ? (
+                    <p className="mt-1.5 text-xs text-red-600">{errors.acceptedStatusCodes}</p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Separate with commas, e.g. 200, 204. Leave empty for 200.</p>
+                  )}
+                </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="platform-keyword" className={label}>
+                    Page must contain <span className="font-normal text-gray-400">(optional)</span>
+                  </label>
+                  <input
+                    id="platform-keyword"
+                    value={formData.expectedKeyword}
+                    onChange={(e) => update('expectedKeyword', e.target.value)}
+                    placeholder="e.g. Welcome"
+                    className={fieldClass('expectedKeyword')}
+                  />
+                  {errors.expectedKeyword ? (
+                    <p className="mt-1.5 text-xs text-red-600">{errors.expectedKeyword}</p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                      Marks the platform down if this text is missing. Catches error pages that still return 200.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <fieldset>

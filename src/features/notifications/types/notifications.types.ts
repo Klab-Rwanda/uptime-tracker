@@ -1,10 +1,10 @@
 /**
  * Notifications are alerts generated from incidents: one when a platform goes
- * down and one when it recovers.
+ * down and one when it recovers. The feed is read from the API when available.
  */
 export type NotificationType = 'downtime' | 'recovery';
 
-/** Read state is tracked on this device. */
+/** Read state comes from the API, with a local cache when it is unavailable. */
 export type NotificationStatus = 'read' | 'unread';
 
 export interface Notification {
@@ -36,6 +36,22 @@ export interface NotificationListResponse {
   page: number;
   limit: number;
 }
+
+export interface AlertPreferences {
+  downtime: boolean;
+  recovery: boolean;
+  email: boolean;
+  slack: boolean;
+  webhook: boolean;
+}
+
+export const DEFAULT_ALERT_PREFERENCES: AlertPreferences = {
+  downtime: true,
+  recovery: true,
+  email: true,
+  slack: true,
+  webhook: true,
+};
 
 export type ChannelType = 'email' | 'slack' | 'webhook';
 

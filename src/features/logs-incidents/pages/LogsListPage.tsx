@@ -55,11 +55,7 @@ export const LogsListPage = () => {
       <div className="mx-auto max-w-7xl">
         <PageHeader
           title="Check logs"
-          description={
-            filters.platformId === 'all' && platforms.length > 25
-              ? 'Recent check results from your first 25 monitors. Pick a monitor to see its full history.'
-              : 'Every scheduled check and its result, newest first.'
-          }
+          description="Recent check results from your monitors, newest first. Pick a monitor to narrow the history."
           actions={
             <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />

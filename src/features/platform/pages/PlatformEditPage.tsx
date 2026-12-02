@@ -29,11 +29,6 @@ export const PlatformEditPage = () => {
     );
   }
 
-  const monitorType = ['http', 'https', 'dns', 'tcp'].includes(platform.type)
-    ? (platform.type as 'http' | 'https' | 'dns' | 'tcp')
-    : 'http';
-  const tcpMatch = monitorType === 'tcp' ? /^(.*):(\d+)$/.exec(platform.url) : null;
-
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-3xl">
@@ -42,14 +37,19 @@ export const PlatformEditPage = () => {
           <PlatformForm
             initialData={{
               name: platform.name,
-              url: tcpMatch?.[1] ?? platform.url,
-              type: monitorType,
-              tcpPort: tcpMatch ? Number(tcpMatch[2]) : 443,
+              url: platform.url,
               clientId: platform.clientId,
               monitoringInterval: platform.monitoringInterval,
               timeoutSeconds: platform.timeoutSeconds,
               notificationChannelIds: platform.notificationChannelIds,
+              checkType: platform.checkType,
+              retries: platform.retries,
+              retryIntervalSeconds: platform.retryIntervalSeconds,
+              method: platform.method ?? 'GET',
+              acceptedStatusCodes: platform.acceptedStatusCodes?.join(', ') ?? '',
+              expectedKeyword: platform.expectedKeyword ?? '',
             }}
+            lockCheckType
             submitLabel="Save changes"
             onSubmit={async (data) => {
               await platformService.updatePlatform(platformId, data);

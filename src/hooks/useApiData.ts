@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
 import { getUserMessage } from '../services/apiClient';
 import { useOrganization } from '../contexts/OrganizationContext';
+import { useRealtimeEvent } from '../contexts/RealtimeContext';
+import { type RealtimeEvent } from '../services/realtimeEvents';
 
 interface ApiDataState<T> {
   data: T | null;
@@ -21,7 +23,16 @@ interface ApiDataState<T> {
 export function useApiData<T>(
   fetcher: () => Promise<T>,
   deps: DependencyList,
-  options: { errorMessage?: string; enabled?: boolean } = {},
+  options: {
+    errorMessage?: string;
+    enabled?: boolean;
+    /** Re-fetch silently when one of these live events arrives. */
+    liveEvents?: readonly string[];
+    /** Only react to events that pass this check (e.g. about this monitor). */
+    liveFilter?: (event: RealtimeEvent) => boolean;
+    /** Coalesce bursts of events; defaults to 1.5s. */
+    liveDebounceMs?: number;
+  } = {},
 ): ApiDataState<T> {
   const { organizationId } = useOrganization();
   const { errorMessage = 'We could not load this data. Please try again.', enabled = true } = options;
@@ -61,6 +72,29 @@ export function useApiData<T>(
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  /**
+   * Background refresh for live events: no spinner, and a failure keeps the
+   * data already on screen rather than replacing it with an error.
+   */
+  const reloadSilently = useCallback(async () => {
+    if (!enabled || !hasLoaded.current) return;
+    // Don't bump requestId: a manual reload started meanwhile must win, and its
+    // own spinner/error handling must still complete.
+    const startedAt = requestId.current;
+    try {
+      const result = await run();
+      if (startedAt === requestId.current) setData(result);
+    } catch {
+      // Keep showing the last good data; the next event or a manual refresh retries.
+    }
+  }, [run, enabled]);
+
+  useRealtimeEvent(options.liveEvents ?? [], () => void reloadSilently(), {
+    enabled: enabled && Boolean(options.liveEvents?.length),
+    filter: options.liveFilter,
+    debounceMs: options.liveDebounceMs ?? 1500,
+  });
 
   return { data, loading, refreshing, error, reload, setData };
 }

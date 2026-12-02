@@ -190,6 +190,9 @@ export const getUserMessage = (error: unknown, fallback = 'Something went wrong.
   return fallback;
 };
 
+export const isMissingEndpoint = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 404 || error.status === 405);
+
 /**
  * Maps backend field errors onto form fields, e.g. `{ target: 'url' }`.
  * Returns an empty object when the error has no field-level details.
@@ -199,7 +202,7 @@ export const getFieldErrors = (error: unknown, fieldMap: Record<string, string>)
   const result: Record<string, string> = {};
   for (const fe of error.fieldErrors) {
     const leaf = fe.field?.split('.').pop();
-    const target = leaf ? fieldMap[leaf] : undefined;
+    const target = leaf !== undefined ? fieldMap[leaf] : undefined;
     if (target && !result[target]) result[target] = fe.message;
   }
   return result;
@@ -290,6 +293,31 @@ const refreshAccessToken = (): Promise<string> => {
 
 const NETWORK_MESSAGE = "We couldn't reach the server. Check your internet connection and try again.";
 const TIMEOUT_MESSAGE = 'The server is taking too long to respond. Please try again in a moment.';
+
+/**
+ * Returns an access token that is valid for at least another 30 seconds,
+ * refreshing it first if needed. Used by the live-updates connection, which
+ * can't rely on a 401 response to trigger a refresh.
+ */
+export const getValidAccessToken = async (forceRefresh = false): Promise<string> => {
+  const session = getStoredSession();
+  const token = typeof session?.accessToken === 'string' ? session.accessToken : null;
+  const expiresAt = typeof session?.expiresAt === 'number' ? session.expiresAt : 0;
+  if (!forceRefresh && token && expiresAt - Date.now() > 30_000) return token;
+  return refreshAccessToken();
+};
+
+/**
+ * WebSocket base URL. Uses VITE_WS_URL when set; otherwise derives it from the
+ * API URL (absolute URLs) or the current origin (the dev/preview proxy).
+ */
+export const getWebSocketBaseUrl = (): string => {
+  const explicit = import.meta.env.VITE_WS_URL?.replace(/\/+$/, '');
+  if (explicit) return explicit;
+  if (/^https?:\/\//i.test(API_BASE_URL)) return API_BASE_URL.replace(/^http/i, 'ws');
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${API_BASE_URL}`;
+};
 
 export const apiRequest = async <T>(path: string, options: ApiRequestOptions = {}): Promise<T> => {
   const authenticated = options.authenticated !== false;

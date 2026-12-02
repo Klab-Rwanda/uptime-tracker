@@ -2,11 +2,15 @@ import { Link } from 'react-router-dom';
 import type { Platform } from '../types/platform.types';
 import { StatusBadge } from './StatusBadge';
 import { formatDateTime, formatResponseTime } from '../utils/platform.utils';
+import { UPTIME_LEVELS, formatUptime, uptimeLevel } from '../utils/uptime.utils';
+import type { UptimeTotals } from '../../../services/monitoringApi';
 
 interface PlatformTableProps {
   platforms: Platform[];
   busyId?: string | null;
   canEdit?: boolean;
+  /** 24h uptime per platform id; the column is hidden when not provided. */
+  uptime?: Map<string, UptimeTotals> | null;
   onEdit: (id: string) => void;
   onDelete: (platform: Platform) => void;
   onTogglePause: (platform: Platform) => void;
@@ -15,7 +19,7 @@ interface PlatformTableProps {
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400';
 const td = 'whitespace-nowrap px-4 py-3 text-sm';
 
-export const PlatformTable = ({ platforms, busyId, canEdit = true, onEdit, onDelete, onTogglePause }: PlatformTableProps) => (
+export const PlatformTable = ({ platforms, busyId, canEdit = true, uptime, onEdit, onDelete, onTogglePause }: PlatformTableProps) => (
   <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
       <thead className="bg-gray-50 dark:bg-gray-900/50">
@@ -23,6 +27,7 @@ export const PlatformTable = ({ platforms, busyId, canEdit = true, onEdit, onDel
           <th scope="col" className={th}>Name</th>
           <th scope="col" className={th}>Project</th>
           <th scope="col" className={th}>Status</th>
+          {uptime && <th scope="col" className={th}>Uptime (24h)</th>}
           <th scope="col" className={th}>Last checked</th>
           <th scope="col" className={th}>Response</th>
           <th scope="col" className="relative px-4 py-3">
@@ -47,6 +52,21 @@ export const PlatformTable = ({ platforms, busyId, canEdit = true, onEdit, onDel
               <td className={td}>
                 <StatusBadge status={platform.status} />
               </td>
+              {uptime && (
+                <td className={td}>
+                  {(() => {
+                    const totals = uptime.get(platform.id);
+                    const level = uptimeLevel(totals?.uptime_percent ?? null, totals?.checks ?? 0);
+                    return (
+                      <span className="inline-flex items-center gap-1.5 tabular-nums text-gray-700 dark:text-gray-200" title={UPTIME_LEVELS[level].label}>
+                        <span className={`h-2 w-2 rounded-sm ${UPTIME_LEVELS[level].fill}`} aria-hidden="true" />
+                        {formatUptime(totals?.uptime_percent ?? null)}
+                        <span className="sr-only">, {UPTIME_LEVELS[level].label}</span>
+                      </span>
+                    );
+                  })()}
+                </td>
+              )}
               <td className={`${td} text-gray-600 dark:text-gray-300`}>
                 {platform.lastChecked ? formatDateTime(platform.lastChecked) : 'Not checked yet'}
               </td>

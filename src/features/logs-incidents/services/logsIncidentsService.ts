@@ -1,13 +1,16 @@
 import { requireOrganizationId } from '../../../services/organizationStore';
 import {
   incidentsApi,
+  logsApi,
   monitorsApi,
   paginate,
   type ApiHeartbeat,
   type ApiIncident,
   type ApiIncidentDetail,
+  type ApiLogRecord,
   type ApiMonitor,
 } from '../../../services/monitoringApi';
+import { isMissingEndpoint } from '../../../services/apiClient';
 import type {
   Incident,
   IncidentDetail,
@@ -20,9 +23,10 @@ import type {
   LogListResponse,
 } from '../types/logsIncidents.types';
 
-/** Most monitors to sample when building the organization-wide log feed. */
 const MAX_MONITORS_IN_FEED = 25;
 const CHECKS_PER_MONITOR = 50;
+
+const isObj = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 const startOfDay = (date: string) => new Date(`${date}T00:00:00`).toISOString();
 const endOfDay = (date: string) => new Date(`${date}T23:59:59.999`).toISOString();
@@ -36,9 +40,14 @@ const inDateRange = (iso: string, startDate?: string, endDate?: string) => {
 
 const monitorNames = (monitors: ApiMonitor[]) => new Map(monitors.map((m) => [m.id, m.name]));
 
-/* --------------------------------- Logs --------------------------------- */
-
 const levelFor = (status: string): LogLevel => (status === 'down' ? 'ERROR' : status === 'up' ? 'INFO' : 'WARNING');
+
+const normalizeLevel = (value: string): LogLevel => {
+  const upper = value.toUpperCase();
+  if (upper === 'ERROR' || upper === 'CRITICAL' || upper === 'DOWN') return 'ERROR';
+  if (upper === 'WARNING' || upper === 'WARN' || upper === 'PENDING') return 'WARNING';
+  return 'INFO';
+};
 
 const defaultMessage = (hb: ApiHeartbeat) => {
   if (hb.status === 'up') {
@@ -59,6 +68,26 @@ const toLog = (hb: ApiHeartbeat, names: Map<string, string>): Log => ({
   responseTime: hb.response_time_ms,
 });
 
+const toApiLog = (item: ApiLogRecord): Log => {
+  const status = item.status ?? item.result ?? 'pending';
+  return {
+    id: item.id,
+    timestamp: item.timestamp ?? item.created_at ?? new Date().toISOString(),
+    platformId: item.monitor_id ?? item.platform_id ?? '',
+    platformName: item.monitor_name ?? item.platform_name ?? null,
+    level: item.level ? normalizeLevel(item.level) : levelFor(status),
+    result: status === 'up' || status === 'down' || status === 'pending' ? status : 'pending',
+    message: item.message ?? 'Check completed',
+    responseTime: item.response_time_ms ?? null,
+  };
+};
+
+const extractLogs = (payload: unknown): ApiLogRecord[] => {
+  const data = isObj(payload) && 'data' in payload ? payload.data : payload;
+  const list = Array.isArray(data) ? data : isObj(data) && Array.isArray(data.items) ? data.items : [];
+  return list.filter((item): item is ApiLogRecord => isObj(item) && typeof item.id === 'string');
+};
+
 const fetchChecks = async (
   monitorIds: string[],
   params: { since?: string; until?: string; status?: string; limit: number },
@@ -74,49 +103,74 @@ const fetchChecks = async (
 const STATUS_FOR_LEVEL: Record<LogLevel, string> = { INFO: 'up', ERROR: 'down', WARNING: 'pending' };
 
 export const logsService = {
-  /**
-   * Recent check results across the organization (or one platform).
-   * Combines the latest checks from each platform, newest first.
-   */
   getLogs: async (filters: LogFilters = {}): Promise<LogListResponse> => {
-    const organizationId = requireOrganizationId();
-    const monitors = await monitorsApi.list(organizationId);
-    const names = monitorNames(monitors);
-
-    const targets = filters.platformId
-      ? monitors.filter((m) => m.id === filters.platformId)
-      : monitors.slice(0, MAX_MONITORS_IN_FEED);
-
-    const checks = await fetchChecks(
-      targets.map((m) => m.id),
-      {
-        since: filters.startDate ? startOfDay(filters.startDate) : undefined,
-        until: filters.endDate ? endOfDay(filters.endDate) : undefined,
-        status: filters.level ? STATUS_FOR_LEVEL[filters.level] : undefined,
-        limit: filters.platformId ? 200 : CHECKS_PER_MONITOR,
-      },
-    );
-
     const search = filters.search?.trim().toLowerCase();
-    const logs = checks
-      .map((hb) => toLog(hb, names))
-      .filter((log) => (search ? `${log.message} ${log.platformName ?? ''}`.toLowerCase().includes(search) : true))
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    try {
+      const organizationId = requireOrganizationId();
+      const payload = await logsApi.list(organizationId, {
+        monitor_id: filters.platformId ?? null,
+        level: filters.level ?? null,
+        q: filters.search ?? null,
+        since: filters.startDate ? startOfDay(filters.startDate) : null,
+        until: filters.endDate ? endOfDay(filters.endDate) : null,
+        limit: 200,
+      });
+      const logs = extractLogs(payload)
+        .map(toApiLog)
+        .filter((log) => (search ? `${log.message} ${log.platformName ?? ''}`.toLowerCase().includes(search) : true))
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      return paginate(logs, filters.page, filters.limit);
+    } catch (error) {
+      if (!isMissingEndpoint(error)) throw error;
+      const organizationId = requireOrganizationId();
+      const monitors = await monitorsApi.list(organizationId);
+      const names = monitorNames(monitors);
 
-    return paginate(logs, filters.page, filters.limit);
+      const targets = filters.platformId
+        ? monitors.filter((m) => m.id === filters.platformId)
+        : monitors.slice(0, MAX_MONITORS_IN_FEED);
+
+      const checks = await fetchChecks(
+        targets.map((m) => m.id),
+        {
+          since: filters.startDate ? startOfDay(filters.startDate) : undefined,
+          until: filters.endDate ? endOfDay(filters.endDate) : undefined,
+          status: filters.level ? STATUS_FOR_LEVEL[filters.level] : undefined,
+          limit: filters.platformId ? 200 : CHECKS_PER_MONITOR,
+        },
+      );
+
+      const logs = checks
+        .map((hb) => toLog(hb, names))
+        .filter((log) => (search ? `${log.message} ${log.platformName ?? ''}`.toLowerCase().includes(search) : true))
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+      return paginate(logs, filters.page, filters.limit);
+    }
   },
 
-  /** Checks for one platform within a time window (used on incident pages). */
   getLogsForPlatform: async (platformId: string, since?: string, until?: string, platformName?: string | null) => {
-    const response = await monitorsApi.heartbeats(platformId, { since, until, limit: 50 });
-    const names = new Map(platformName ? [[platformId, platformName]] : []);
-    return response.data
-      .map((hb) => toLog(hb, names))
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    try {
+      const organizationId = requireOrganizationId();
+      const payload = await logsApi.list(organizationId, {
+        monitor_id: platformId,
+        since: since ?? null,
+        until: until ?? null,
+        limit: 100,
+      });
+      return extractLogs(payload)
+        .map(toApiLog)
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    } catch (error) {
+      if (!isMissingEndpoint(error)) throw error;
+      const response = await monitorsApi.heartbeats(platformId, { since, until, limit: 50 });
+      const names = new Map(platformName ? [[platformId, platformName]] : []);
+      return response.data
+        .map((hb) => toLog(hb, names))
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    }
   },
 };
-
-/* ------------------------------- Incidents ------------------------------ */
 
 const normalizeStatus = (status: string): IncidentStatus =>
   status === 'resolved' ? 'resolved' : status === 'acknowledged' ? 'acknowledged' : 'open';

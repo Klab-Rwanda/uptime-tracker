@@ -41,9 +41,9 @@ export interface ApiMonitorCreate {
   method?: string;
   interval_seconds?: number;
   timeout_seconds?: number;
-  accepted_status_codes?: number[];
   retries?: number;
   retry_interval_seconds?: number;
+  accepted_status_codes?: number[] | null;
   expected_keyword?: string | null;
   notification_channel_ids?: string[];
 }
@@ -238,4 +238,334 @@ export const paginate = <T,>(items: T[], page = 1, limit = 10) => {
     page: safePage,
     limit: safeLimit,
   };
+};
+
+/* ------------------------------- Status pages ------------------------------- */
+
+export interface ApiStatusPageGroup {
+  name: string;
+  monitor_ids: string[];
+}
+
+export interface ApiStatusPage {
+  id: string;
+  organization_id: string;
+  title: string;
+  slug: string;
+  custom_domain: string | null;
+  url: string;
+  groups: ApiStatusPageGroup[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiStatusPageInput {
+  title: string;
+  slug: string;
+  custom_domain?: string | null;
+  groups: ApiStatusPageGroup[];
+}
+
+export interface ApiPublicStatusPage {
+  title: string;
+  overall_status: string;
+  groups: Array<{ name: string; status: string; monitors: Array<{ name: string; status: string }> }>;
+  active_incidents: Array<{ title: string; status: string; started_at: string }>;
+  maintenance: Array<{ name: string; status: string; starts_at: string; ends_at: string; monitors: string[] }>;
+  incident_history: Array<{ title: string; started_at: string; resolved_at: string; duration_seconds: number }>;
+  generated_at: string;
+}
+
+export const statusPagesApi = {
+  list: async (organizationId: string) =>
+    (await apiRequest<ApiEnvelope<ApiStatusPage[]>>(`/v1/status-pages${buildQuery({ organization_id: organizationId })}`)).data,
+  get: async (id: string) => (await apiRequest<ApiEnvelope<ApiStatusPage>>(`/v1/status-pages/${enc(id)}`)).data,
+  create: async (organizationId: string, body: ApiStatusPageInput) =>
+    (await apiRequest<ApiEnvelope<ApiStatusPage>>('/v1/status-pages', {
+      method: 'POST',
+      body: { organization_id: organizationId, ...body },
+    })).data,
+  update: async (id: string, body: Partial<ApiStatusPageInput>) =>
+    (await apiRequest<ApiEnvelope<ApiStatusPage>>(`/v1/status-pages/${enc(id)}`, { method: 'PATCH', body })).data,
+  remove: async (id: string) => {
+    await apiRequest(`/v1/status-pages/${enc(id)}`, { method: 'DELETE' });
+  },
+  /** Public page: no sign-in required. */
+  getPublic: async (slug: string) =>
+    (await apiRequest<ApiEnvelope<ApiPublicStatusPage>>(`/status/${enc(slug)}`, { authenticated: false })).data,
+};
+
+/* ---------------------------- Maintenance windows ---------------------------- */
+
+export type MaintenanceState = 'upcoming' | 'active' | 'past';
+
+export interface ApiMaintenanceWindow {
+  id: string;
+  organization_id: string;
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  state: MaintenanceState;
+  monitor_ids: string[];
+  suppress_notifications: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiMaintenanceInput {
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  monitor_ids: string[];
+  suppress_notifications: boolean;
+}
+
+export const maintenanceApi = {
+  list: async (organizationId: string, state?: MaintenanceState) =>
+    (await apiRequest<ApiEnvelope<ApiMaintenanceWindow[]>>(
+      `/v1/maintenance-windows${buildQuery({ organization_id: organizationId, state, limit: 200 })}`,
+    )).data,
+  create: async (organizationId: string, body: ApiMaintenanceInput) =>
+    (await apiRequest<ApiEnvelope<ApiMaintenanceWindow>>('/v1/maintenance-windows', {
+      method: 'POST',
+      body: { organization_id: organizationId, ...body },
+    })).data,
+  update: async (id: string, body: Partial<ApiMaintenanceInput>) =>
+    (await apiRequest<ApiEnvelope<ApiMaintenanceWindow>>(`/v1/maintenance-windows/${enc(id)}`, { method: 'PATCH', body })).data,
+  remove: async (id: string) => {
+    await apiRequest(`/v1/maintenance-windows/${enc(id)}`, { method: 'DELETE' });
+  },
+};
+
+/* --------------------------------- API keys --------------------------------- */
+
+export const API_KEY_SCOPES = [
+  'monitors:read',
+  'monitors:write',
+  'projects:read',
+  'projects:write',
+  'incidents:read',
+  'incidents:write',
+  'maintenance:read',
+  'maintenance:write',
+  'notification_channels:read',
+  'notification_channels:write',
+  'status_pages:read',
+  'status_pages:write',
+  'organizations:read',
+  'audit_logs:read',
+] as const;
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface ApiKeyCreated {
+  id: string;
+  name: string;
+  key: string;
+  scopes: string[];
+  created_at: string;
+}
+
+export const apiKeysApi = {
+  list: async (organizationId: string) =>
+    (await apiRequest<ApiEnvelope<ApiKey[]>>(`/v1/api-keys${buildQuery({ organization_id: organizationId })}`)).data,
+  create: async (organizationId: string, name: string, scopes: string[]) =>
+    (await apiRequest<ApiEnvelope<ApiKeyCreated>>('/v1/api-keys', {
+      method: 'POST',
+      body: { organization_id: organizationId, name, scopes },
+    })).data,
+  revoke: async (id: string) => {
+    await apiRequest(`/v1/api-keys/${enc(id)}`, { method: 'DELETE' });
+  },
+};
+
+/* -------------------------------- Audit logs -------------------------------- */
+
+export interface ApiAuditLog {
+  id: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  actor: { user_id: string | null; email: string | null; api_key_id: string | null };
+  details: Record<string, unknown>;
+  request_id: string | null;
+  created_at: string;
+}
+
+export const auditLogsApi = {
+  list: async (organizationId: string, params: { action?: string; before?: string; limit?: number } = {}) =>
+    apiRequest<{ data: ApiAuditLog[]; next_before: string | null }>(
+      `/v1/audit-logs${buildQuery({ organization_id: organizationId, limit: 50, ...params })}`,
+    ),
+};
+
+/* ------------------------------- Channel edits ------------------------------- */
+
+export const channelSecretsApi = {
+  rotateSecret: async (id: string) =>
+    (await apiRequest<ApiEnvelope<ApiChannel>>(`/v1/notification-channels/${enc(id)}`, {
+      method: 'PATCH',
+      body: { rotate_secret: true },
+    })).data,
+};
+
+/* ---------------------------------- Uptime ---------------------------------- */
+
+export type UptimePeriod = '24h' | '7d' | '30d';
+
+export interface UptimeTotals {
+  /** null until the monitor has been checked in this period. */
+  uptime_percent: number | null;
+  checks: number;
+  down: number;
+  avg_response_time_ms: number | null;
+}
+
+export interface UptimeBucket extends UptimeTotals {
+  start: string;
+  end: string;
+}
+
+export interface MonitorUptime extends UptimeTotals {
+  buckets: UptimeBucket[];
+}
+
+const toTotals = (value: Record<string, unknown>): UptimeTotals => ({
+  uptime_percent: typeof value.uptime_percent === 'number' ? value.uptime_percent : null,
+  checks: typeof value.checks === 'number' ? value.checks : 0,
+  down: typeof value.down === 'number' ? value.down : 0,
+  avg_response_time_ms: typeof value.avg_response_time_ms === 'number' ? value.avg_response_time_ms : null,
+});
+
+/**
+ * The organization-wide response shape isn't documented, so accept the likely
+ * forms: a list of `{monitor_id, ...totals}`, `{monitors: [...]}`, or an object
+ * keyed by monitor id.
+ */
+const normalizeOrganizationUptime = (payload: unknown): Map<string, UptimeTotals> => {
+  const result = new Map<string, UptimeTotals>();
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+  const data = isObj(payload) && 'data' in payload ? payload.data : payload;
+  const list = Array.isArray(data) ? data : isObj(data) && Array.isArray(data.monitors) ? data.monitors : null;
+
+  if (list) {
+    for (const item of list) {
+      if (!isObj(item)) continue;
+      const id = typeof item.monitor_id === 'string' ? item.monitor_id : typeof item.id === 'string' ? item.id : null;
+      if (id) result.set(id, toTotals(item));
+    }
+  } else if (isObj(data)) {
+    for (const [id, value] of Object.entries(data)) {
+      if (isObj(value)) result.set(id, toTotals(value));
+    }
+  }
+  return result;
+};
+
+export const uptimeApi = {
+  forMonitor: async (monitorId: string, period: UptimePeriod): Promise<MonitorUptime> => {
+    const response = await apiRequest<ApiEnvelope<Record<string, unknown>>>(
+      `/v1/monitors/${enc(monitorId)}/uptime${buildQuery({ period })}`,
+    );
+    const d = response.data ?? {};
+    const buckets = Array.isArray(d.buckets) ? (d.buckets as Record<string, unknown>[]) : [];
+    return {
+      ...toTotals(d),
+      buckets: buckets.map((b) => ({ ...toTotals(b), start: String(b.start), end: String(b.end) })),
+    };
+  },
+  forOrganization: async (organizationId: string, period: UptimePeriod): Promise<Map<string, UptimeTotals>> =>
+    normalizeOrganizationUptime(
+      await apiRequest<unknown>(`/v1/uptime${buildQuery({ organization_id: organizationId, period })}`),
+    ),
+};
+
+export interface ApiNotification {
+  id: string;
+  title: string;
+  message?: string | null;
+  type?: string | null;
+  status?: string | null;
+  is_read?: boolean;
+  read_at?: string | null;
+  created_at?: string;
+  timestamp?: string;
+  monitor_id?: string | null;
+  monitor_name?: string | null;
+  platform_id?: string | null;
+  platform_name?: string | null;
+  incident_id?: string | null;
+  incident_title?: string | null;
+}
+
+export const notificationsApi = {
+  list: (organizationId: string, params: Record<string, string | number | boolean | null | undefined>) =>
+    apiRequest<unknown>(`/v1/notifications${buildQuery({ organization_id: organizationId, ...params })}`),
+  get: (id: string) => apiRequest<ApiEnvelope<ApiNotification>>(`/v1/notifications/${enc(id)}`),
+  markRead: (id: string) => apiRequest(`/v1/notifications/${enc(id)}/read`, { method: 'POST' }),
+  markAllRead: (organizationId: string) =>
+    apiRequest('/v1/notifications/read-all', { method: 'POST', body: { organization_id: organizationId } }),
+};
+
+export interface ApiNotificationPreferences {
+  downtime?: boolean;
+  recovery?: boolean;
+  email?: boolean;
+  slack?: boolean;
+  webhook?: boolean;
+}
+
+export const notificationPreferencesApi = {
+  get: () => apiRequest<unknown>('/v1/notification-preferences'),
+  update: (body: ApiNotificationPreferences) =>
+    apiRequest<unknown>('/v1/notification-preferences', { method: 'PATCH', body }),
+};
+
+export interface ApiClientRecord {
+  id: string;
+  organization_id?: string;
+  name: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+  total_monitors?: number;
+  status_counts?: ApiStatusCounts;
+}
+
+export const clientsApi = {
+  list: (organizationId: string) =>
+    apiRequest<unknown>(`/v1/clients${buildQuery({ organization_id: organizationId })}`),
+  get: (id: string) => apiRequest<ApiEnvelope<ApiClientRecord>>(`/v1/clients/${enc(id)}`),
+  create: (organizationId: string, name: string) =>
+    apiRequest<ApiEnvelope<ApiClientRecord>>('/v1/clients', { method: 'POST', body: { organization_id: organizationId, name } }),
+  update: (id: string, name: string) =>
+    apiRequest<ApiEnvelope<ApiClientRecord>>(`/v1/clients/${enc(id)}`, { method: 'PATCH', body: { name } }),
+  remove: (id: string) => apiRequest(`/v1/clients/${enc(id)}`, { method: 'DELETE' }),
+};
+
+export interface ApiLogRecord {
+  id: string;
+  timestamp?: string;
+  created_at?: string;
+  monitor_id?: string | null;
+  platform_id?: string | null;
+  monitor_name?: string | null;
+  platform_name?: string | null;
+  level?: string | null;
+  severity?: string | null;
+  status?: string | null;
+  result?: string | null;
+  message?: string | null;
+  response_time_ms?: number | null;
+}
+
+export const logsApi = {
+  list: (organizationId: string, params: Record<string, string | number | boolean | null | undefined>) =>
+    apiRequest<unknown>(`/v1/logs${buildQuery({ organization_id: organizationId, ...params })}`),
 };
