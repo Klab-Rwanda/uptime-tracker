@@ -14,6 +14,11 @@ import { statusPagesRoutes } from './features/status-pages/statusPagesRouter';
 import { PublicStatusPage } from './features/status-pages/pages/PublicStatusPage';
 import { adminRoutes } from './features/admin/adminRouter';
 import { AcceptInvitationPage } from './features/admin/pages/AcceptInvitationPage';
+import { LandingPage } from './features/auth/pages/LandingPage';
+import { AdminLayout, AdminPage } from './features/admin';
+import { AdminAuthProvider } from './features/admin/auth/AdminAuthContext';
+import { AdminProtectedRoute } from './features/admin/auth/AdminProtectedRoute';
+import { AdminLoginPage } from './features/admin/pages/AdminLoginPage';
 
 const protectedAppRoutes = [
   ...platformRoutes,
@@ -51,6 +56,10 @@ const router = createBrowserRouter([
         children: protectedAppRoutes,
       },
       {
+        index: true,
+        element: <LandingPage />,
+      },
+      {
         path: 'login',
         element: <LoginPage />,
       },
@@ -70,6 +79,18 @@ const router = createBrowserRouter([
       { path: 'invitations/:token', element: acceptInvitation },
       { path: 'invite/:token', element: acceptInvitation },
       { path: 'accept-invitation', element: acceptInvitation },
+      {
+        path: 'admin',
+        element: <AdminAuthProvider><Outlet /></AdminAuthProvider>,
+        children: [
+          { path: 'login', element: <AdminLoginPage /> },
+          {
+            path: '',
+            element: <AdminProtectedRoute><AdminLayout /></AdminProtectedRoute>,
+            children: [{ index: true, element: <AdminPage /> }, { path: ':section', element: <AdminPage /> }, { path: ':section/:id', element: <AdminPage /> }],
+          },
+        ],
+      },
     ],
   },
 ]);

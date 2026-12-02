@@ -224,8 +224,9 @@ const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.
 
 const endSession = () => {
   localStorage.removeItem(AUTH_STORAGE_KEY);
-  if (typeof window !== 'undefined' && !/^\/(login|signup|forgot-password)/.test(window.location.pathname)) {
-    window.location.assign('/login?expired=1');
+  if (typeof window !== 'undefined' && !/^\/(login|signup|forgot-password|admin\/login)/.test(window.location.pathname)) {
+    const loginPath = window.location.pathname.startsWith('/admin') ? '/admin/login?expired=1' : '/login?expired=1';
+    window.location.assign(loginPath);
   }
 };
 

@@ -55,7 +55,7 @@ export const LogsListPage = () => {
       <div className="mx-auto max-w-7xl">
         <PageHeader
           title="Check logs"
-          description="Recent check results from your platforms, newest first. Pick a platform to narrow the history."
+          description="Recent check results from your monitors, newest first. Pick a monitor to narrow the history."
           actions={
             <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
@@ -67,7 +67,7 @@ export const LogsListPage = () => {
         <div className={`${cardClass} p-4 sm:p-6`}>
           <div className="mb-5 space-y-3">
             <div className="w-full sm:max-w-sm">
-              <SearchInput value={search} onChange={setSearch} placeholder="Search messages or platforms" label="Search logs" />
+              <SearchInput value={search} onChange={setSearch} placeholder="Search messages or monitors" label="Search logs" />
             </div>
             <LogFilters values={filters} platforms={platforms} onChange={updateFilters} />
           </div>
@@ -97,7 +97,7 @@ export const LogsListPage = () => {
               <EmptyState
                 icon={<Activity size={26} />}
                 title="No checks recorded yet"
-                message="Once your platforms are checked, each result will be listed here."
+                message="Once your monitors are checked, each result will be listed here."
               />
             )
           ) : (

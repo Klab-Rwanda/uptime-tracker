@@ -17,6 +17,7 @@ interface PlatformFormProps {
   submitLabel?: string;
   onSubmit: (data: PlatformFormData) => Promise<void>;
   onCancel: () => void;
+  requireProject?: boolean;
 }
 
 const API_FIELD_MAP = {
@@ -24,7 +25,7 @@ const API_FIELD_MAP = {
   target: 'url',
   interval_seconds: 'monitoringInterval',
   timeout_seconds: 'timeoutSeconds',
-  project_id: 'clientId',
+  project_id: 'project_id',
   retries: 'retries',
   retry_interval_seconds: 'retryIntervalSeconds',
   accepted_status_codes: 'acceptedStatusCodes',
@@ -49,9 +50,10 @@ const withCurrent = (options: { value: number; label: string }[], current: numbe
 export const PlatformForm = ({
   initialData,
   lockCheckType = false,
-  submitLabel = 'Save platform',
+  submitLabel = 'Save monitor',
   onSubmit,
   onCancel,
+  requireProject = false,
 }: PlatformFormProps) => {
   const [formData, setFormData] = useState<PlatformFormData>({
     name: initialData?.name ?? '',
@@ -97,9 +99,10 @@ export const PlatformForm = ({
     e.preventDefault();
     setFormError(null);
     const { valid, errors: validationErrors } = validatePlatformForm(formData);
+    if (requireProject && !formData.clientId) validationErrors.project_id = 'Select a project for this monitor.';
     setErrors(validationErrors);
     if (validationErrors.acceptedStatusCodes) setShowAdvanced(true);
-    if (!valid) return;
+    if (!valid || (requireProject && !formData.clientId)) return;
 
     setSaving(true);
     try {
@@ -111,7 +114,7 @@ export const PlatformForm = ({
         if (Object.keys(fieldErrors).some((f) => ADVANCED_FIELDS.includes(f))) setShowAdvanced(true);
         setFormError('Please fix the highlighted fields.');
       } else {
-        setFormError(getUserMessage(err, 'We could not save this platform. Please try again.'));
+        setFormError(getUserMessage(err, 'We could not save this monitor. Please try again.'));
       }
     } finally {
       setSaving(false);
@@ -159,7 +162,7 @@ export const PlatformForm = ({
         </div>
         {lockCheckType && (
           <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-            The check type can't be changed. Create a new platform to use a different type.
+            The check type can't be changed. Create a new monitor to use a different type.
           </p>
         )}
       </fieldset>
@@ -244,7 +247,10 @@ export const PlatformForm = ({
           {errors.timeoutSeconds && <p className="mt-1.5 text-xs text-red-600">{errors.timeoutSeconds}</p>}
         </div>
 
-        <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} />
+        <div>
+          <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} label="Project" required={requireProject} />
+          {errors.project_id && <p className="mt-1.5 text-xs text-red-600">{errors.project_id}</p>}
+        </div>
       </div>
 
       <div className="rounded-lg border border-gray-200 dark:border-gray-700">

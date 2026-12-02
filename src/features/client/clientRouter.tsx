@@ -1,4 +1,5 @@
 import { RouteObject } from 'react-router-dom';
+import { LegacyRouteRedirect } from '../../components/layout/LegacyRouteRedirect';
 import {
   ClientListPage,
   ClientAddPage,
@@ -16,23 +17,23 @@ import {
  */
 export const clientRoutes: RouteObject[] = [
   {
-    index: true,
+    path: 'dashboard',
     element: <OverviewPage />,
   },
   {
-    path: 'clients',
+    path: 'projects',
     element: <ClientListPage />,
   },
   {
-    path: 'clients/add',
+    path: 'projects/add',
     element: <ClientAddPage />,
   },
   {
-    path: 'clients/edit/:clientId',
+    path: 'projects/edit/:clientId',
     element: <ClientEditPage />,
   },
   {
-    path: 'clients/:clientId',
+    path: 'projects/:clientId',
     element: <ClientDetailsPage />,
   },
   {
@@ -44,3 +45,5 @@ export const clientRoutes: RouteObject[] = [
     element: <CompanyTeamPage />,
   },
 ];
+
+clientRoutes.push({ path: 'clients/*', element: <LegacyRouteRedirect from="/clients" to="/projects" /> });

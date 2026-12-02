@@ -2,7 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const apiProxy = {
-  '/api': {
+  // Trailing slash matters: a bare '/api' would also capture the /api-keys page.
+  '^/api/': {
     target: 'https://uptime-tracker-api.onrender.com',
     changeOrigin: true,
     // Also proxy the live-updates WebSocket (/api/v1/ws).

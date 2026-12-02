@@ -66,7 +66,7 @@ export const IncidentsListPage = () => {
       <div className="mx-auto max-w-7xl">
         <PageHeader
           title="Incidents"
-          description="Outages detected on your platforms. Acknowledge them to let your team know you're on it."
+          description="Outages detected by your monitors. Acknowledge them to let your team know you're on it."
           actions={
             <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
@@ -116,7 +116,7 @@ export const IncidentsListPage = () => {
               <EmptyState
                 icon={<CheckCircle2 size={26} className="text-green-500" />}
                 title="No incidents"
-                message="All clear. When a platform goes down, an incident will be opened here automatically."
+                message="All clear. When a monitor goes down, an incident will be opened here automatically."
               />
             )
           ) : (

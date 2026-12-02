@@ -14,6 +14,7 @@ import { getUserMessage } from '../../../services/apiClient';
 import { EmptyState, ErrorState, InlineAlert, LoadingState, PageHeader } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
 import { Pagination, SearchInput } from '../../../components/ui/Pagination';
+import { useAllClients } from '../../client/hooks/useClients';
 
 const PAGE_SIZE = 10;
 
@@ -21,6 +22,7 @@ export const PlatformListPage = () => {
   const navigate = useNavigate();
   const { role } = useOrganization();
   const editable = canEdit(role);
+  const { clients, loading: projectsLoading, error: projectsError } = useAllClients();
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<PlatformStatus | 'all'>('all');
@@ -83,8 +85,8 @@ export const PlatformListPage = () => {
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <PageHeader
-          title="Platforms"
-          description="Websites and APIs being monitored for this organization."
+          title="Monitor"
+          description="Create and manage URL, DNS and TCP monitors for your projects."
           actions={
             <>
               <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
@@ -92,9 +94,9 @@ export const PlatformListPage = () => {
                 Refresh
               </button>
               {editable && (
-                <Link to="/platforms/add" className={buttonClasses.primary}>
+                <Link to={clients.length === 0 && !projectsLoading && !projectsError ? '/projects/add' : '/monitor/add'} className={buttonClasses.primary}>
                   <Plus size={16} />
-                  Add platform
+                  {clients.length === 0 && !projectsLoading && !projectsError ? 'Create project first' : 'Add monitor'}
                 </Link>
               )}
             </>
@@ -104,7 +106,7 @@ export const PlatformListPage = () => {
         <div className={`${cardClass} p-4 sm:p-6`}>
           <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="w-full lg:max-w-sm">
-              <SearchInput value={search} onChange={setSearch} placeholder="Search by name or URL" label="Search platforms" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search monitors" label="Search monitors" />
             </div>
             <PlatformFilter status={status} clientId={clientId} onStatusChange={setStatus} onClientChange={setClientId} />
           </div>
@@ -116,13 +118,13 @@ export const PlatformListPage = () => {
 
           <div className="mt-3">
             {loading ? (
-              <LoadingState label="Loading platforms…" />
+              <LoadingState label="Loading monitors…" />
             ) : error ? (
-              <ErrorState title="Platforms couldn't be loaded" message={error} onRetry={() => void reload()} />
+              <ErrorState title="Monitors couldn't be loaded" message={error} onRetry={() => void reload()} />
             ) : platforms.length === 0 ? (
               hasFilters ? (
                 <EmptyState
-                  title="No platforms match your filters"
+                  title="No monitors match your filters"
                   action={
                     <button
                       type="button"
@@ -140,13 +142,13 @@ export const PlatformListPage = () => {
               ) : (
                 <EmptyState
                   icon={<Server size={26} />}
-                  title="No platforms yet"
-                  message="Add a website or API and we'll start checking it right away."
+                  title="No monitors yet"
+                  message={projectsLoading ? 'Loading projects…' : projectsError ? 'Projects could not be loaded. Try again before creating a monitor.' : clients.length === 0 ? 'Create a project before setting up monitoring.' : 'Add a URL, DNS or TCP monitor to start checking your project.'}
                   action={
                     editable ? (
-                      <Link to="/platforms/add" className={buttonClasses.primary}>
+                      clients.length === 0 && !projectsLoading && !projectsError ? <Link to="/projects/add" className={buttonClasses.primary}>Create project first</Link> : <Link to="/monitor/add" className={buttonClasses.primary}>
                         <Plus size={16} />
-                        Add platform
+                        Create monitor
                       </Link>
                     ) : undefined
                   }
@@ -159,11 +161,11 @@ export const PlatformListPage = () => {
                   busyId={busyId}
                   canEdit={editable}
                   uptime={uptime}
-                  onEdit={(id) => navigate(`/platforms/edit/${id}`)}
+                  onEdit={(id) => navigate(`/monitor/edit/${id}`)}
                   onDelete={handleDelete}
                   onTogglePause={handleTogglePause}
                 />
-                <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="platforms" />
+                <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="monitors" />
               </>
             )}
           </div>

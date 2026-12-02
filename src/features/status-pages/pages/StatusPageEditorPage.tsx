@@ -203,7 +203,7 @@ export const StatusPageEditorPage = () => {
               <EmptyState
                 title="No platforms to show yet"
                 message="Add platforms first, then choose which ones appear on this page."
-                action={<Link to="/platforms/add" className={buttonClasses.primary}>Add platform</Link>}
+                action={<Link to="/monitor/add" className={buttonClasses.primary}>Add monitor</Link>}
               />
             ) : (
               <div className="space-y-4">

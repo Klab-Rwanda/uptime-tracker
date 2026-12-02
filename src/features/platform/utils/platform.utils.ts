@@ -97,7 +97,7 @@ export const validatePlatformForm = (data: {
 }): { valid: boolean; errors: Record<string, string> } => {
   const errors: Record<string, string> = {};
 
-  if (!data.name.trim()) errors.name = 'Give this platform a name.';
+  if (!data.name.trim()) errors.name = 'Give this monitor a name.';
   else if (data.name.trim().length > 255) errors.name = 'Name must be 255 characters or fewer.';
 
   const target = data.url.trim();

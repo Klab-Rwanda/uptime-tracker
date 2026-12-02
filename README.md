@@ -40,7 +40,8 @@ UpTime Tracker is a frontend application for monitoring service uptime. This rep
    `https://uptime-tracker-api.onrender.com` and `VITE_WS_URL` to
    `wss://uptime-tracker-api.onrender.com`, or keep `/api` and configure your host to reverse-proxy
    `/api/*` to the API. `VITE_*` values are baked into the build, so redeploy after changing them.
-   The backend must allow your deployed frontend origin.
+   The backend must allow your deployed frontend origin. The public landing page is available at
+   `/`, and the authenticated monitoring dashboard is at `/dashboard`.
 
 ## Available scripts
 
@@ -93,3 +94,25 @@ automatically without a code change.
 ## License
 
 MIT
+# Admin dashboard
+
+The admin workspace is available at `/admin/login`. It shares the app theme and
+uses real API authentication unless local test mode is explicitly enabled. Data
+is aggregated from organizations returned by `GET /v1/organizations` and is
+labelled as accessible organizations only.
+
+Use `VITE_API_URL=/api` in `.env` for the existing Vite proxy, or set it to the
+API origin (`https://uptime-tracker-api.onrender.com`) where browser CORS is
+configured. The API routes and response envelopes are defined in the service layer at
+`src/features/admin/adminService.ts`.
+
+Set `VITE_ADMIN_TEST_LOGIN=true` in a local `.env.local` to enable the local
+development-only login. It is disabled by default, cannot run in production,
+and has no API token. The admin API facade is in
+`src/features/admin/auth/adminAuthService.ts`; remove
+`src/features/admin/auth/adminTestAuth.local.ts` when backend login is ready.
+
+The API spec has no `/v1/admin` routes or platform-wide organization listing.
+The admin therefore displays only organizations the signed-in account can
+access. A super-admin backend role and cross-organization permissions are still
+needed for platform-wide administration.

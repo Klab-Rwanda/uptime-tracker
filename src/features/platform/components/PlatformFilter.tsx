@@ -10,7 +10,7 @@ interface PlatformFilterProps {
   onClientChange: (clientId: string | 'all') => void;
 }
 
-/** Status and client filters for the platform list. */
+/** Status and project filters for the monitor list. */
 export const PlatformFilter = ({ status, clientId, onStatusChange, onClientChange }: PlatformFilterProps) => {
   const { clients } = useAllClients();
 
@@ -30,13 +30,13 @@ export const PlatformFilter = ({ status, clientId, onStatusChange, onClientChang
         ))}
       </select>
       <select
-        aria-label="Filter by client"
+        aria-label="Filter by project"
         value={clientId}
         onChange={(e) => onClientChange(e.target.value)}
         className={selectClass}
       >
-        <option value="all">All clients</option>
-        <option value="none">No client</option>
+        <option value="all">All projects</option>
+        <option value="none">No project</option>
         {clients.map((client) => (
           <option key={client.id} value={client.id}>
             {client.name}

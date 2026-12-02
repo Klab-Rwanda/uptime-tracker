@@ -5,15 +5,9 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  {
-    files: ['scripts/**/*.mjs'],
-    languageOptions: {
-      globals: globals.node,
-    },
-  },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
@@ -31,5 +25,9 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
     },
+  },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: { globals: globals.node },
   },
 );

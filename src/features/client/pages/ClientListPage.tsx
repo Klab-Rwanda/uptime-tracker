@@ -36,7 +36,7 @@ export const ClientListPage = () => {
   const handleDelete = async (client: Client) => {
     const warning =
       client.platformCount > 0
-        ? `Delete "${client.name}"? Its ${client.platformCount} platform(s) will no longer be grouped under it.`
+        ? `Delete "${client.name}"? Its ${client.platformCount} monitor(s) will no longer be grouped under this project.`
         : `Delete "${client.name}"?`;
     if (!window.confirm(warning)) return;
     setBusyId(client.id);
@@ -56,13 +56,13 @@ export const ClientListPage = () => {
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <PageHeader
-          title="Clients"
-          description="Group platforms by customer, product or team."
+          title="Projects"
+          description="Group related monitors under projects."
           actions={
             editable && (
-              <Link to="/clients/add" className={buttonClasses.primary}>
+              <Link to="/projects/add" className={buttonClasses.primary}>
                 <Plus size={16} />
-                Add client
+                Add project
               </Link>
             )
           }
@@ -70,7 +70,7 @@ export const ClientListPage = () => {
 
         <div className={`${cardClass} p-4 sm:p-6`}>
           <div className="mb-5 w-full sm:max-w-sm">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search clients" label="Search clients" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search projects" label="Search projects" />
           </div>
 
           {notice && (
@@ -82,22 +82,22 @@ export const ClientListPage = () => {
           )}
 
           {loading ? (
-            <LoadingState label="Loading clients…" />
+            <LoadingState label="Loading projects…" />
           ) : error ? (
-            <ErrorState title="Clients couldn't be loaded" message={error} onRetry={() => void reload()} />
+            <ErrorState title="Projects couldn't be loaded" message={error} onRetry={() => void reload()} />
           ) : clients.length === 0 ? (
             debouncedSearch ? (
-              <EmptyState title={`No clients match "${debouncedSearch}"`} />
+              <EmptyState title={`No projects match "${debouncedSearch}"`} />
             ) : (
               <EmptyState
                 icon={<Briefcase size={26} />}
-                title="No clients yet"
-                message="Create a client to group related platforms together."
+                title="No projects yet"
+                message="Create a project to group related monitors together."
                 action={
                   editable ? (
-                    <Link to="/clients/add" className={buttonClasses.primary}>
+                    <Link to="/projects/add" className={buttonClasses.primary}>
                       <Plus size={16} />
-                      Add client
+                      Add project
                     </Link>
                   ) : undefined
                 }
@@ -109,10 +109,10 @@ export const ClientListPage = () => {
                 clients={clients}
                 busyId={busyId}
                 canEdit={editable}
-                onEdit={(id) => navigate(`/clients/edit/${id}`)}
+                onEdit={(id) => navigate(`/projects/edit/${id}`)}
                 onDelete={(client) => void handleDelete(client)}
               />
-              <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="clients" />
+              <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="projects" />
             </>
           )}
         </div>

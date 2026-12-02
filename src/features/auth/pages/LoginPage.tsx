@@ -12,7 +12,7 @@ export const LoginPage = () => {
   const location = useLocation();
   // Return to the page that required sign-in (e.g. an invitation link).
   const from = (location.state as { from?: { pathname: string; search?: string } } | null)?.from;
-  const redirectTo = from && from.pathname !== '/login' ? `${from.pathname}${from.search ?? ''}` : '/';
+  const redirectTo = from && from.pathname !== '/login' ? `${from.pathname}${from.search ?? ''}` : '/dashboard';
 
   useEffect(() => {
     clearError();

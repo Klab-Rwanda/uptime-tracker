@@ -67,7 +67,7 @@ export const AcceptInvitationPage = () => {
             <CheckCircle2 size={40} className="mx-auto text-green-500" />
             <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">You've joined {state.organizationName}</h1>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Your role is {roleLabel(state.role)}.</p>
-            <button type="button" onClick={() => navigate('/', { replace: true })} className={`${buttonClasses.primary} mt-6 w-full`}>
+            <button type="button" onClick={() => navigate('/dashboard', { replace: true })} className={`${buttonClasses.primary} mt-6 w-full`}>
               Go to dashboard
             </button>
           </>
@@ -78,7 +78,7 @@ export const AcceptInvitationPage = () => {
             <XCircle size={40} className="mx-auto text-red-500" />
             <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">Invitation couldn't be accepted</h1>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{state.message}</p>
-            <Link to="/" className={`${buttonClasses.secondary} mt-6 w-full`}>
+            <Link to="/dashboard" className={`${buttonClasses.secondary} mt-6 w-full`}>
               Go to dashboard
             </Link>
           </>

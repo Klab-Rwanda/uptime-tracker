@@ -139,7 +139,7 @@ export const SignUpPage = () => {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [authLoading, isAuthenticated, navigate]);
 
