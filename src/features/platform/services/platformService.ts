@@ -1,168 +1,156 @@
-import { Platform, PlatformFilters, PlatformListResponse, PlatformFormData } from '../types/platform.types';
+import { requireOrganizationId } from '../../../services/organizationStore';
+import {
+  monitorsApi,
+  paginate,
+  projectsApi,
+  type ApiHeartbeat,
+  type ApiMonitor,
+  type ApiProject,
+  type MonitorStatus,
+} from '../../../services/monitoringApi';
+import type { Platform, PlatformFilters, PlatformFormData, PlatformListResponse, PlatformStatus } from '../types/platform.types';
 
-const STORAGE_KEY = 'uptime_platforms';
-
-const initialPlatforms: Platform[] = [
-  {
-    id: '1',
-    name: 'API Gateway',
-    url: 'https://api.example.com',
-    description: 'Main API gateway for the platform',
-    status: 'unknown',
-    clientId: null,
-    clientName: null,
-    monitoringInterval: 60,
-    lastChecked: null,
-    responseTime: null,
-    createdAt: new Date(Date.now() - 86400000 * 30).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-  },
-  {
-    id: '2',
-    name: 'Auth Service',
-    url: 'https://auth.example.com',
-    description: 'Authentication and authorization service',
-    status: 'unknown',
-    clientId: null,
-    clientName: null,
-    monitoringInterval: 30,
-    lastChecked: null,
-    responseTime: null,
-    createdAt: new Date(Date.now() - 86400000 * 60).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-];
-
-const loadPlatforms = (): Platform[] => {
-  if (typeof window === 'undefined') return initialPlatforms;
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return initialPlatforms;
-    }
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(initialPlatforms));
-  return initialPlatforms;
+const STATUS_FROM_API: Record<string, PlatformStatus> = {
+  up: 'online',
+  down: 'offline',
+  pending: 'pending',
+  paused: 'paused',
+  maintenance: 'maintenance',
 };
 
-const savePlatforms = (platforms: Platform[]) => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(platforms));
+const STATUS_TO_API: Record<PlatformStatus, MonitorStatus> = {
+  online: 'up',
+  offline: 'down',
+  pending: 'pending',
+  paused: 'paused',
+  maintenance: 'maintenance',
 };
 
-/**
- * Platform API service (mocked with localStorage).
- * Replace with real HTTP calls when a backend is available.
- */
+export const toPlatform = (
+  monitor: ApiMonitor,
+  projects: Map<string, string> = new Map(),
+  latest: ApiHeartbeat | null = null,
+): Platform => ({
+  id: monitor.id,
+  name: monitor.name,
+  url: monitor.target,
+  type: monitor.type,
+  status: monitor.is_active ? STATUS_FROM_API[monitor.status] ?? 'pending' : 'paused',
+  isActive: monitor.is_active,
+  clientId: monitor.project_id ?? null,
+  clientName: monitor.project_id ? projects.get(monitor.project_id) ?? null : null,
+  monitoringInterval: monitor.interval_seconds,
+  timeoutSeconds: monitor.timeout_seconds,
+  notificationChannelIds: monitor.notification_channel_ids ?? [],
+  lastChecked: latest?.checked_at ?? null,
+  responseTime: latest?.response_time_ms ?? null,
+  createdAt: monitor.created_at,
+  updatedAt: monitor.updated_at,
+});
+
+const projectNameMap = (projects: ApiProject[]) => new Map(projects.map((p) => [p.id, p.name]));
+
+/** Latest heartbeat for each monitor; failures for individual monitors are ignored. */
+const fetchLatest = async (monitorIds: string[]) => {
+  const results = await Promise.allSettled(monitorIds.map((id) => monitorsApi.latestHeartbeat(id)));
+  const map = new Map<string, ApiHeartbeat | null>();
+  results.forEach((result, index) => {
+    map.set(monitorIds[index], result.status === 'fulfilled' ? result.value : null);
+  });
+  return map;
+};
+
 export const platformService = {
-  getPlatforms: async (filters?: PlatformFilters): Promise<PlatformListResponse> => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    let platforms = loadPlatforms();
+  /** All monitors in the current organization, without heartbeat data (cheap). */
+  listAll: async (): Promise<Platform[]> => {
+    const organizationId = requireOrganizationId();
+    const [monitors, projects] = await Promise.all([
+      monitorsApi.list(organizationId),
+      projectsApi.list(organizationId).catch(() => [] as ApiProject[]),
+    ]);
+    const names = projectNameMap(projects);
+    return monitors.map((m) => toPlatform(m, names));
+  },
 
-    if (filters?.search) {
-      const term = filters.search.toLowerCase();
-      platforms = platforms.filter(
-        (p) =>
-          p.name.toLowerCase().includes(term) ||
-          p.url.toLowerCase().includes(term) ||
-          p.description.toLowerCase().includes(term),
-      );
-    }
+  getPlatforms: async (filters: PlatformFilters = {}): Promise<PlatformListResponse> => {
+    const organizationId = requireOrganizationId();
+    const apiFilters: { project_id?: string; status?: string } = {};
+    if (filters.clientId && filters.clientId !== 'none') apiFilters.project_id = filters.clientId;
+    if (filters.status && filters.status !== 'paused') apiFilters.status = STATUS_TO_API[filters.status];
 
-    if (filters?.status) {
-      platforms = platforms.filter((p) => p.status === filters.status);
-    }
+    const [monitors, projects] = await Promise.all([
+      monitorsApi.list(organizationId, apiFilters),
+      projectsApi.list(organizationId).catch(() => [] as ApiProject[]),
+    ]);
+    const names = projectNameMap(projects);
 
-    if (filters?.clientId !== undefined) {
-      platforms = platforms.filter((p) => p.clientId === filters.clientId);
-    }
+    const search = filters.search?.trim().toLowerCase();
+    const filtered = monitors
+      .map((m) => toPlatform(m, names))
+      .filter((p) => (filters.status ? p.status === filters.status : true))
+      .filter((p) => (filters.clientId === 'none' ? p.clientId === null : true))
+      .filter((p) => (search ? p.name.toLowerCase().includes(search) || p.url.toLowerCase().includes(search) : true))
+      .sort((a, b) => a.name.localeCompare(b.name));
 
-    const total = platforms.length;
-    const page = filters?.page ?? 1;
-    const limit = filters?.limit ?? 10;
-    const start = (page - 1) * limit;
-    const paginated = platforms.slice(start, start + limit);
-
+    const page = paginate(filtered, filters.page, filters.limit);
+    const latest = await fetchLatest(page.data.map((p) => p.id));
     return {
-      data: paginated,
-      total,
-      page,
-      limit,
+      ...page,
+      data: page.data.map((p) => {
+        const hb = latest.get(p.id);
+        return hb ? { ...p, lastChecked: hb.checked_at, responseTime: hb.response_time_ms } : p;
+      }),
     };
   },
 
   getPlatformById: async (id: string): Promise<Platform> => {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const platforms = loadPlatforms();
-    const platform = platforms.find((p) => p.id === id);
-    if (!platform) {
-      throw new Error(`Platform with id ${id} not found`);
-    }
-    return platform;
+    const monitor = await monitorsApi.get(id);
+    const [projects, latest] = await Promise.all([
+      projectsApi.list(monitor.organization_id).catch(() => [] as ApiProject[]),
+      monitorsApi.latestHeartbeat(id).catch(() => null),
+    ]);
+    return toPlatform(monitor, projectNameMap(projects), latest);
   },
 
   createPlatform: async (data: PlatformFormData): Promise<Platform> => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const platforms = loadPlatforms();
-    const now = new Date().toISOString();
-    const newPlatform: Platform = {
-      id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
-      ...data,
-      clientName: data.clientId ? null : null,
-      clientId: data.clientId ?? null,
-      lastChecked: null,
-      responseTime: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    savePlatforms([...platforms, newPlatform]);
-    return newPlatform;
+    const organizationId = requireOrganizationId();
+    const target = data.type === 'tcp' ? `${data.url.trim()}:${data.tcpPort}` : data.url.trim();
+    const monitor = await monitorsApi.create({
+      organization_id: organizationId,
+      project_id: data.clientId,
+      name: data.name.trim(),
+      type: data.type,
+      target,
+      ...(data.type === 'http' || data.type === 'https' ? { method: 'GET' } : {}),
+      interval_seconds: data.monitoringInterval,
+      timeout_seconds: data.timeoutSeconds,
+      notification_channel_ids: data.notificationChannelIds,
+    });
+    return toPlatform(monitor);
   },
 
   updatePlatform: async (id: string, data: PlatformFormData): Promise<Platform> => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const platforms = loadPlatforms();
-    const index = platforms.findIndex((p) => p.id === id);
-    if (index === -1) {
-      throw new Error(`Platform with id ${id} not found`);
-    }
-    const updatedPlatform: Platform = {
-      ...platforms[index],
-      ...data,
-      updatedAt: new Date().toISOString(),
-    };
-    platforms[index] = updatedPlatform;
-    savePlatforms(platforms);
-    return updatedPlatform;
+    const monitor = await monitorsApi.update(id, {
+      name: data.name.trim(),
+      target: data.url.trim(),
+      project_id: data.clientId,
+      interval_seconds: data.monitoringInterval,
+      timeout_seconds: data.timeoutSeconds,
+      notification_channel_ids: data.notificationChannelIds,
+    });
+    return toPlatform(monitor);
   },
 
-  deletePlatform: async (id: string): Promise<void> => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const platforms = loadPlatforms();
-    const filtered = platforms.filter((p) => p.id !== id);
-    if (filtered.length === platforms.length) {
-      throw new Error(`Platform with id ${id} not found`);
-    }
-    savePlatforms(filtered);
-  },
+  deletePlatform: (id: string) => monitorsApi.remove(id),
 
-  assignClient: async (platformId: string, clientId: string | null): Promise<Platform> => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const platforms = loadPlatforms();
-    const index = platforms.findIndex((p) => p.id === platformId);
-    if (index === -1) {
-      throw new Error(`Platform with id ${platformId} not found`);
-    }
-    const updatedPlatform: Platform = {
-      ...platforms[index],
-      clientId,
-      clientName: clientId ? platforms.find((p) => p.id === platformId)?.clientName ?? null : null,
-      updatedAt: new Date().toISOString(),
-    };
-    platforms[index] = updatedPlatform;
-    savePlatforms(platforms);
-    return updatedPlatform;
+  pausePlatform: (id: string) => monitorsApi.pause(id),
+
+  resumePlatform: (id: string) => monitorsApi.resume(id),
+
+  /** Runs an on-demand check and returns a short human-readable result. */
+  testPlatform: async (id: string): Promise<{ ok: boolean; message: string }> => {
+    const result = await monitorsApi.test(id);
+    const ok = result.status === 'up';
+    return { ok, message: result.message || (ok ? 'The platform responded successfully.' : 'The platform did not respond as expected.') };
   },
 };

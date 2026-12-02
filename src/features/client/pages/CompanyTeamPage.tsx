@@ -1,406 +1,311 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Crown, Mail, Shield, UserPlus, Users } from 'lucide-react';
+import { useOrganization } from '../../../contexts/OrganizationContext';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useApiData } from '../../../hooks/useApiData';
+import { requireOrganizationId } from '../../../services/organizationStore';
 import {
-  Users,
-  Mail,
-  UserPlus,
-  Shield,
-  Crown,
-  Loader2,
-  CheckCircle,
-  XCircle,
-} from 'lucide-react';
+  canManageOrganization,
+  organizationsService,
+  roleLabel,
+  type OrganizationInvitation,
+  type OrganizationMember,
+} from '../services/organizationsService';
 import { formatDate } from '../utils/client.utils';
-export type AccessLevel = 'Viewer' | 'Operator' | 'Administrator';
+import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
+import { EmptyState, ErrorState, InlineAlert, LoadingState, PageHeader } from '../../../components/ui/Feedback';
+import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
+import { selectClass } from '../../../components/ui/Pagination';
 
-interface ActiveMember {
-  id: string;
-  email: string;
-  name: string;
-  role: string;
-}
-
-interface PendingInvite {
-  id: string;
-  email: string;
-  accessLevel: AccessLevel;
-  invitedAt: string;
-  status: 'pending' | 'accepted' | 'cancelled';
-}
-
-const ROLE_DESCRIPTIONS: Record<AccessLevel, string> = {
-  Viewer: 'Read platforms, logs, incidents, and notifications.',
-  Operator: 'Viewer access plus platform management and incident actions.',
-  Administrator:
-    'Operator access plus company settings. Team access remains owner-only.',
-};
-
-const ACCESS_LEVEL_ORDER: AccessLevel[] = ['Viewer', 'Operator', 'Administrator'];
-
-const ROLE_COLORS: Record<AccessLevel, string> = {
-  Viewer: 'bg-gray-100 text-gray-800',
-  Operator: 'bg-blue-100 text-blue-800',
-  Administrator: 'bg-purple-100 text-purple-800',
-};
-
-const ROLE_BADGE_CLASSES: Record<AccessLevel, string> = {
-  Viewer: 'bg-gray-100 text-gray-800',
-  Operator: 'bg-blue-100 text-blue-800',
-  Administrator: 'bg-purple-100 text-purple-800',
-};
-
-const MOCK_ACTIVE_MEMBERS: ActiveMember[] = [
-  { id: 'm1', email: 'owner@example.com', name: 'Alex Owner', role: 'Workspace owner' },
-  { id: 'm2', email: 'subadmin1@example.com', name: 'Sam Subadmin', role: 'Administrator' },
-  { id: 'm3', email: 'viewer1@example.com', name: 'Taylor Viewer', role: 'Viewer' },
+const INVITE_ROLES = [
+  { value: 'viewer', label: 'Viewer', description: 'Can view platforms, incidents, logs and notifications.' },
+  { value: 'editor', label: 'Editor', description: 'Viewer access plus managing platforms, clients and incidents.' },
+  { value: 'admin', label: 'Administrator', description: 'Editor access plus organization settings and team management.' },
 ];
 
-const MOCK_PENDING_INVITES: PendingInvite[] = [
-  {
-    id: 'p1',
-    email: 'newmember@example.com',
-    accessLevel: 'Operator',
-    invitedAt: new Date(Date.now() - 86400000 * 1).toISOString(),
-    status: 'pending',
-  },
-  {
-    id: 'p2',
-    email: 'invitee2@example.com',
-    accessLevel: 'Viewer',
-    invitedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-    status: 'pending',
-  },
-];
+const ROLE_BADGE: Record<string, string> = {
+  owner: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+  admin: 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300',
+  editor: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+  viewer: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
+};
 
-const DEFAULT_COMPANY_NAME = 'PulseMonitor Workspace';
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface TeamData {
+  members: OrganizationMember[];
+  invitations: OrganizationInvitation[];
+  invitationsUnavailable: boolean;
+}
 
 export const CompanyTeamPage = () => {
-  const navigate = useNavigate();
+  const { organization, role, reload: reloadOrganizations } = useOrganization();
+  const { user } = useAuth();
+  const canManage = canManageOrganization(role);
+  const isOwner = role === 'owner';
 
-  const [companyName] = useState(DEFAULT_COMPANY_NAME);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [activeMembers, setActiveMembers] = useState<ActiveMember[]>(MOCK_ACTIVE_MEMBERS);
-  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>(MOCK_PENDING_INVITES);
+  const { data, loading, error, reload } = useApiData<TeamData>(
+    async () => {
+      const organizationId = requireOrganizationId();
+      const [members, invitations] = await Promise.all([
+        organizationsService.getMembers(organizationId),
+        canManage
+          ? organizationsService.getInvitations(organizationId).then(
+              (list) => ({ list, unavailable: false }),
+              () => ({ list: [] as OrganizationInvitation[], unavailable: true }),
+            )
+          : Promise.resolve({ list: [] as OrganizationInvitation[], unavailable: false }),
+      ]);
+      return {
+        members,
+        invitations: invitations.list.filter((i) => i.status === 'pending'),
+        invitationsUnavailable: invitations.unavailable,
+      };
+    },
+    [canManage],
+    { errorMessage: 'We could not load your team. Please try again.' },
+  );
 
   const [email, setEmail] = useState('');
-  const [accessLevel, setAccessLevel] = useState<AccessLevel>('Viewer');
+  const [inviteRole, setInviteRole] = useState('editor');
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-      setActiveMembers(MOCK_ACTIVE_MEMBERS);
-      setPendingInvites(MOCK_PENDING_INVITES);
-      setIsLoading(false);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, []);
+  const members = data?.members ?? [];
+  const invitations = data?.invitations ?? [];
 
-  const isValidEmail = (value: string): boolean => {
-    if (!value) return false;
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-  };
-
-  const hasDuplicateEmail = (targetEmail: string): boolean => {
-    return activeMembers.some(
-      (member) => member.email.toLowerCase() === targetEmail.toLowerCase(),
-    );
-  };
-
-  const handleAddSubadmin = async (e: React.FormEvent) => {
+  const handleInvite = async (e: FormEvent) => {
     e.preventDefault();
-    setInviteError(null);
-    setSubmitSuccess(null);
+    setNotice(null);
+    const address = email.trim().toLowerCase();
+    if (!address) return setEmailError('Enter an email address.');
+    if (!EMAIL_PATTERN.test(address)) return setEmailError('Enter a valid email address.');
+    if (members.some((m) => m.email.toLowerCase() === address)) return setEmailError('This person is already a member.');
+    if (invitations.some((i) => i.email.toLowerCase() === address)) return setEmailError('An invitation is already pending for this email.');
 
-    if (!email.trim()) {
-      setEmailError('Email is required.');
-      return;
-    }
-    if (!isValidEmail(email)) {
-      setEmailError('Please enter a valid email address.');
-      return;
-    }
-    if (hasDuplicateEmail(email.trim().toLowerCase())) {
-      setInviteError('This email is already a member of the company team.');
-      return;
-    }
-
-    setIsSubmitting(true);
+    setInviting(true);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setPendingInvites((prev) => [
-        ...prev,
-        {
-          id: `invite_${Date.now()}`,
-          email: email.trim().toLowerCase(),
-          accessLevel,
-          invitedAt: new Date().toISOString(),
-          status: 'pending',
-        },
-      ]);
+      await organizationsService.inviteMember(requireOrganizationId(), address, inviteRole);
       setEmail('');
-      setAccessLevel('Viewer');
-      setSubmitSuccess(`Subadmin invitation created for ${email.trim()}. Pending acceptance.`);
+      setNotice({ tone: 'success', text: `Invitation sent to ${address}.` });
+      await reload();
     } catch (err) {
-      console.error('Failed to add subadmin:', err);
+      const fieldErrors = getFieldErrors(err, { email: 'email', role: 'role' });
+      if (fieldErrors.email) setEmailError(fieldErrors.email);
+      else setNotice({ tone: 'error', text: fieldErrors.role ?? getUserMessage(err, 'We could not send the invitation. Please try again.') });
     } finally {
-      setIsSubmitting(false);
+      setInviting(false);
     }
   };
 
-  const handleCancelInvite = (id: string) => {
-    setPendingInvites((prev) =>
-      prev.map((invite) =>
-        invite.id === id ? { ...invite, status: 'cancelled' } : invite,
-      ),
+  const runAction = async (id: string, action: () => Promise<void>, success: string, failure: string) => {
+    setBusyId(id);
+    setNotice(null);
+    try {
+      await action();
+      setNotice({ tone: 'success', text: success });
+      await reload();
+    } catch (err) {
+      setNotice({ tone: 'error', text: getUserMessage(err, failure) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemove = (member: OrganizationMember) => {
+    const name = member.full_name || member.email;
+    if (!window.confirm(`Remove ${name} from ${organization?.name ?? 'this organization'}?`)) return;
+    void runAction(
+      member.user_id,
+      () => organizationsService.removeMember(requireOrganizationId(), member.user_id),
+      `${name} was removed.`,
+      `We couldn't remove ${name}. Please try again.`,
     );
   };
 
-  if (isLoading) {
-    return (
-      <div className="py-8 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-800">
-        <div className="max-w-3xl mx-auto">
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
-          </div>
-        </div>
-      </div>
+  const handleTransfer = (member: OrganizationMember) => {
+    const name = member.full_name || member.email;
+    if (!window.confirm(`Make ${name} the owner? You'll become an administrator and can't undo this yourself.`)) return;
+    void runAction(
+      member.user_id,
+      async () => {
+        await organizationsService.transferOwnership(requireOrganizationId(), member.user_id);
+        await reloadOrganizations();
+      },
+      `${name} is now the owner.`,
+      'We could not transfer ownership. Please try again.',
     );
-  }
+  };
+
+  const handleCancelInvite = (invite: OrganizationInvitation) =>
+    void runAction(
+      invite.id,
+      () => organizationsService.cancelInvitation(requireOrganizationId(), invite.id),
+      `Invitation to ${invite.email} was cancelled.`,
+      'We could not cancel the invitation. Please try again.',
+    );
+
+  if (loading) return <LoadingState label="Loading team…" />;
 
   return (
-    <div className="py-8 px-4 sm:px-6 lg:px-8 bg-white dark:bg-gray-800">
-      <div className="max-w-3xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">Company team</h1>
-            <p className="mt-1 text-sm text-gray-500">{companyName}</p>
-          </div>
-          <button
-            onClick={() => navigate('/clients')}
-            className="text-sm text-gray-600 hover:text-gray-900 transition-colors"
-          >
-            Back to workspace
-          </button>
-        </div>
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title="Team" description={`People with access to ${organization?.name ?? 'this organization'}.`} />
 
-        <section className="bg-white shadow rounded-lg border border-gray-200 mb-8 overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <UserPlus size={16} strokeWidth={1.5} className="text-gray-600" />
-              <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">
-                Add company subadmin
-              </h2>
+        {error && <ErrorState title="Team couldn't be loaded" message={error} onRetry={() => void reload()} />}
+        {notice && (
+          <InlineAlert tone={notice.tone} onDismiss={() => setNotice(null)}>
+            {notice.text}
+          </InlineAlert>
+        )}
+
+        {canManage && (
+          <section className={`${cardClass} overflow-hidden`}>
+            <div className="flex items-center gap-2 border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+              <UserPlus size={16} className="text-gray-600 dark:text-gray-400" />
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Invite a teammate</h2>
             </div>
-          </div>
-
-          <div className="p-6">
-            <form onSubmit={handleAddSubadmin} className="space-y-5">
-              <div>
-                <label
-                  htmlFor="subadmin-email"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  Subadmin email
-                </label>
-                <input
-                  id="subadmin-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (emailError) setEmailError(null);
-                  }}
-                  className="w-full pl-3 pr-3 py-2 border rounded-md text-sm leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:border-indigo-500 focus:ring-indigo-500"
+            <form onSubmit={handleInvite} noValidate className="space-y-4 p-6">
+              <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
+                <div>
+                  <label htmlFor="invite-email" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Email
+                  </label>
+                  <input
+                    id="invite-email"
+                    type="email"
+                    autoComplete="off"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setEmailError(null);
+                    }}
+                    placeholder="teammate@company.com"
+                    className={`${inputClass} ${emailError ? 'border-red-300' : ''}`}
+                    aria-invalid={!!emailError}
                   />
-                {emailError && <p className="mt-1 text-xs text-red-600">{emailError}</p>}
-                {inviteError && <p className="mt-1 text-xs text-red-600">{inviteError}</p>}
+                  {emailError && <p className="mt-1.5 text-xs text-red-600">{emailError}</p>}
+                </div>
+                <div>
+                  <label htmlFor="invite-role" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Role
+                  </label>
+                  <select id="invite-role" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className={selectClass}>
+                    {INVITE_ROLES.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-
-              <div>
-                <label
-                  htmlFor="access-level"
-                  className="block text-sm font-medium text-gray-700 mb-1"
-                >
-                  Access level
-                </label>
-                <select
-                  id="access-level"
-                  value={accessLevel}
-                  onChange={(e) => setAccessLevel(e.target.value as AccessLevel)}
-                  className="w-full pl-3 pr-3 py-2 border border-gray-300 rounded-md text-sm leading-5 bg-white focus:outline-none focus:ring-1 focus:border-indigo-500 focus:ring-indigo-500"
-                >
-                  {ACCESS_LEVEL_ORDER.map((level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="inline-flex items-center gap-2 justify-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Adding...
-                  </>
-                ) : (
-                  <>
-                    <UserPlus size={16} />
-                    Add subadmin
-                  </>
-                )}
+              <p className="flex items-start gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Shield size={13} className="mt-0.5 shrink-0" />
+                {INVITE_ROLES.find((r) => r.value === inviteRole)?.description}
+              </p>
+              <button type="submit" disabled={inviting} className={buttonClasses.primary}>
+                <Mail size={16} />
+                {inviting ? 'Sending…' : 'Send invitation'}
               </button>
             </form>
+          </section>
+        )}
 
-            {submitSuccess && (
-              <div className="mt-4 flex items-start gap-2 px-3 py-2 rounded bg-green-50 border border-green-100">
-                <CheckCircle size={14} strokeWidth={1.5} className="text-green-600 shrink-0 mt-0.5" />
-                <p className="text-sm text-green-700">{submitSuccess}</p>
-              </div>
-            )}
-
-            <div className="mt-6 pt-6 border-t border-gray-100">
-              <h3 className="text-sm font-semibold text-gray-900 mb-3">Access levels</h3>
-              <div className="grid grid-cols-1 gap-4">
-                {ACCESS_LEVEL_ORDER.map((level) => (
-                  <div key={level} className="border border-gray-200 rounded-lg p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Shield size={14} strokeWidth={1.5} className={`text-gray-600 ${ROLE_COLORS[level]}`} />
-                      <h4 className="text-sm font-medium text-gray-900">{level}</h4>
-                    </div>
-                    <p className="text-xs text-gray-600 leading-relaxed">{ROLE_DESCRIPTIONS[level]}</p>
+        <section className={`${cardClass} overflow-hidden`}>
+          <div className="flex items-center gap-2 border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+            <Users size={16} className="text-gray-600 dark:text-gray-400" />
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Members ({members.length})</h2>
+          </div>
+          <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+            {members.map((member) => {
+              const isSelf = member.user_id === user?.id;
+              const memberIsOwner = member.role === 'owner';
+              return (
+                <li key={member.user_id} className="flex items-center gap-4 px-6 py-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
+                    {(member.full_name || member.email).charAt(0).toUpperCase()}
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="bg-white shadow rounded-lg border border-gray-200 mb-8 overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <Users size={16} strokeWidth={1.5} className="text-gray-600" />
-              <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">
-                Active members
-              </h2>
-            </div>
-          </div>
-
-          <div className="p-6">
-            {activeMembers.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-sm text-gray-500">No active members yet.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4">
-                {activeMembers.map((member) => {
-                  const isOwner = member.role === 'Workspace owner';
-                  return (
-                    <div
-                      key={member.id}
-                      className="flex items-center gap-4 px-4 py-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                    >
-                      <div className="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 flex-shrink-0">
-                        <Users size={18} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">{member.email}</p>
-                        <p className="text-xs text-gray-500">{member.role}</p>
-                      </div>
-                      {isOwner ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                          <Crown size={10} />
-                          Owner
-                        </span>
-                      ) : (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_BADGE_CLASSES[member.role as AccessLevel]}`}
-                        >
-                          {member.role}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="bg-white shadow rounded-lg border border-gray-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <Mail size={16} strokeWidth={1.5} className="text-gray-600" />
-              <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">
-                Pending subadmins
-              </h2>
-            </div>
-          </div>
-
-          <div className="p-6">
-            {pendingInvites.length === 0 ? (
-              <div className="text-center py-8">
-                <XCircle size={32} strokeWidth={1.5} className="mx-auto text-gray-300 mb-3" />
-                <p className="text-sm text-gray-500">No pending subadmins</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {pendingInvites.map((invite) => (
-                  <div
-                    key={invite.id}
-                    className="flex items-center gap-4 px-4 py-3 border border-gray-200 rounded-lg"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 flex-shrink-0">
-                      <Mail size={18} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900 truncate">{invite.email}</p>
-                      <p className="text-xs text-gray-500">
-                        {invite.accessLevel} · invited {formatDate(invite.invitedAt)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          invite.status === 'pending'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : invite.status === 'accepted'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {invite.status === 'pending'
-                          ? 'Pending'
-                          : invite.status === 'accepted'
-                          ? 'Accepted'
-                          : 'Cancelled'}
-                      </span>
-                      {invite.status === 'pending' && (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
+                      {member.full_name || member.email}
+                      {isSelf && <span className="ml-1 text-gray-500">(you)</span>}
+                    </p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                      {member.email} · joined {formatDate(member.created_at)}
+                    </p>
+                  </div>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ROLE_BADGE[member.role] ?? ROLE_BADGE.viewer}`}>
+                    {memberIsOwner && <Crown size={10} />}
+                    {roleLabel(member.role)}
+                  </span>
+                  {!isSelf && !memberIsOwner && (canManage || isOwner) && (
+                    <div className="flex shrink-0 gap-3 text-xs font-medium">
+                      {isOwner && (
                         <button
-                          onClick={() => handleCancelInvite(invite.id)}
-                          className="text-xs text-gray-500 hover:text-red-600 transition-colors"
+                          type="button"
+                          disabled={busyId === member.user_id}
+                          onClick={() => handleTransfer(member)}
+                          className="text-gray-600 hover:text-gray-900 disabled:opacity-50 dark:text-gray-300"
                         >
-                          Cancel
+                          Make owner
+                        </button>
+                      )}
+                      {canManage && (
+                        <button
+                          type="button"
+                          disabled={busyId === member.user_id}
+                          onClick={() => handleRemove(member)}
+                          className="text-red-600 hover:text-red-500 disabled:opacity-50"
+                        >
+                          Remove
                         </button>
                       )}
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
+        {canManage && (
+          <section className={`${cardClass} overflow-hidden`}>
+            <div className="flex items-center gap-2 border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+              <Mail size={16} className="text-gray-600 dark:text-gray-400" />
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Pending invitations</h2>
+            </div>
+            <div className="p-6">
+              {data?.invitationsUnavailable ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">Pending invitations couldn't be loaded right now.</p>
+              ) : invitations.length === 0 ? (
+                <EmptyState title="No pending invitations" />
+              ) : (
+                <ul className="space-y-3">
+                  {invitations.map((invite) => (
+                    <li key={invite.id} className="flex items-center gap-4 rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-700">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{invite.email}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {roleLabel(invite.role)} · sent {formatDate(invite.created_at)} · expires {formatDate(invite.expires_at)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === invite.id}
+                        onClick={() => handleCancelInvite(invite)}
+                        className="text-xs font-medium text-gray-500 hover:text-red-600 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

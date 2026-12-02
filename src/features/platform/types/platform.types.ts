@@ -1,22 +1,29 @@
+export type PlatformStatus = 'online' | 'offline' | 'pending' | 'paused' | 'maintenance';
+export type MonitorType = 'http' | 'https' | 'dns' | 'tcp';
+
 export interface Platform {
   id: string;
   name: string;
   url: string;
-  description: string;
-  status: 'online' | 'offline' | 'degraded' | 'unknown';
+  type: string;
+  status: PlatformStatus;
+  isActive: boolean;
   clientId: string | null;
   clientName: string | null;
-  monitoringInterval: number; // in seconds
+  monitoringInterval: number; // seconds
+  timeoutSeconds: number;
+  notificationChannelIds: string[];
   lastChecked: string | null;
-  responseTime: number | null; // in ms
+  responseTime: number | null; // ms
   createdAt: string;
   updatedAt: string;
 }
 
 export interface PlatformFilters {
   search?: string;
-  status?: Platform['status'];
-  clientId?: string | null;
+  status?: PlatformStatus;
+  /** A client (project) id, or `'none'` for platforms without a client. */
+  clientId?: string | 'none' | null;
   page?: number;
   limit?: number;
 }
@@ -31,8 +38,10 @@ export interface PlatformListResponse {
 export interface PlatformFormData {
   name: string;
   url: string;
-  description: string;
-  status: Platform['status'];
+  type: MonitorType;
+  tcpPort?: number;
   clientId: string | null;
   monitoringInterval: number;
+  timeoutSeconds: number;
+  notificationChannelIds: string[];
 }

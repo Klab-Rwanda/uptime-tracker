@@ -1,140 +1,82 @@
-import { Incident } from '../types/logsIncidents.types';
 import { Link } from 'react-router-dom';
+import type { Incident } from '../types/logsIncidents.types';
 import { formatDateTime, formatDuration } from '../utils/logsIncidents.utils';
 import { IncidentStatusBadge } from './IncidentStatusBadge';
-import { LogSeverityBadge } from './LogSeverityBadge';
 
 interface IncidentTableProps {
   incidents: Incident[];
-  onView?: (id: string) => void;
-  onResolve?: (id: string) => void;
-  onDelete?: (id: string) => void;
+  busyId?: string | null;
+  canAct?: boolean;
+  onAcknowledge?: (incident: Incident) => void;
+  onResolve?: (incident: Incident) => void;
 }
 
-/**
- * Displays a list of incidents in a table with title, platform, timing, duration, status, and severity.
- */
-export const IncidentTable = ({
-  incidents,
-  onView,
-  onResolve,
-  onDelete,
-}: IncidentTableProps) => {
-  if (incidents.length === 0) {
-    return (
-      <div className="bg-white shadow rounded-lg border border-gray-200">
-        <div className="px-6 py-8 text-center">
-          <p className="text-gray-500 text-sm">No incidents found.</p>
-        </div>
-      </div>
-    );
-  }
+const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400';
+const td = 'whitespace-nowrap px-4 py-3 text-sm';
 
-  return (
-    <div className="bg-white shadow rounded-lg border border-gray-200 overflow-hidden">
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
-          <tr>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Title
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Platform
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Start Time
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Recovery Time
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Duration
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Status
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Severity
-            </th>
-            <th scope="col" className="relative px-6 py-3">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="bg-white divide-y divide-gray-200">
-          {incidents.map((incident) => (
-            <tr key={incident.id} className="hover:bg-gray-50 transition-colors">
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm font-medium text-gray-900">
-                  <Link to={`/incidents/${incident.id}`} className="text-indigo-600 hover:text-indigo-500">
-                    {incident.title}
-                  </Link>
-                </div>
+export const IncidentTable = ({ incidents, busyId, canAct = true, onAcknowledge, onResolve }: IncidentTableProps) => (
+  <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+      <thead className="bg-gray-50 dark:bg-gray-900/50">
+        <tr>
+          <th scope="col" className={th}>Incident</th>
+          <th scope="col" className={th}>Status</th>
+          <th scope="col" className={th}>Started</th>
+          <th scope="col" className={th}>Duration</th>
+          <th scope="col" className="relative px-4 py-3">
+            <span className="sr-only">Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-800">
+        {incidents.map((incident) => {
+          const busy = busyId === incident.id;
+          return (
+            <tr key={incident.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
+              <td className="px-4 py-3 text-sm">
+                <Link to={`/incidents/${incident.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
+                  {incident.title}
+                </Link>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{incident.platformName ?? 'Removed platform'}</p>
               </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-700">
-                  {incident.platformName || 'Unknown platform'}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-500">
-                  {formatDateTime(incident.startTime)}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-500">
-                  {incident.recoveryTime ? formatDateTime(incident.recoveryTime) : '—'}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-500">
-                  {incident.duration !== null && incident.duration !== undefined
-                    ? formatDuration(incident.duration)
-                    : '—'}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
+              <td className={td}>
                 <IncidentStatusBadge status={incident.status} />
               </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                {incident.severity ? (
-                  <LogSeverityBadge level={incident.severity} />
-                ) : (
-                  <span className="text-sm text-gray-400">—</span>
+              <td className={`${td} text-gray-600 dark:text-gray-300`}>{formatDateTime(incident.startTime)}</td>
+              <td className={`${td} text-gray-600 dark:text-gray-300`}>
+                {formatDuration(incident.duration)}
+                {!incident.recoveryTime && <span className="ml-1 text-xs text-red-600 dark:text-red-400">(ongoing)</span>}
+              </td>
+              <td className={`${td} text-right font-medium`}>
+                {canAct && incident.status !== 'resolved' && (
+                  <div className="flex items-center justify-end gap-3">
+                    {incident.status === 'open' && onAcknowledge && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onAcknowledge(incident)}
+                        className="text-gray-700 hover:text-gray-900 disabled:opacity-50 dark:text-gray-300 dark:hover:text-white"
+                      >
+                        Acknowledge
+                      </button>
+                    )}
+                    {onResolve && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onResolve(incident)}
+                        className="text-indigo-600 hover:text-indigo-500 disabled:opacity-50 dark:text-indigo-400"
+                      >
+                        Resolve
+                      </button>
+                    )}
+                  </div>
                 )}
               </td>
-              <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                <div className="flex items-center justify-end gap-2">
-                  {incident.status !== 'resolved' && onResolve ? (
-                    <button
-                      onClick={() => onResolve(incident.id)}
-                      className="text-indigo-600 hover:text-indigo-500"
-                    >
-                      Resolve
-                    </button>
-                  ) : null}
-                  {onView ? (
-                    <button
-                      onClick={() => onView(incident.id)}
-                      className="text-indigo-600 hover:text-indigo-500"
-                    >
-                      View
-                    </button>
-                  ) : null}
-                  {onDelete ? (
-                    <button
-                      onClick={() => onDelete(incident.id)}
-                      className="text-red-600 hover:text-red-500"
-                    >
-                      Delete
-                    </button>
-                  ) : null}
-                </div>
-              </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-};
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+);

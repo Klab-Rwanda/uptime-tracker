@@ -1,125 +1,55 @@
-import { Notification } from '../types/notifications.types';
-import { formatDateTime } from '../utils/notifications.utils';
-import { NotificationTypeBadge } from './NotificationTypeBadge';
-import { NotificationReadBadge } from './NotificationReadBadge';
+import { Link } from 'react-router-dom';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import type { Notification } from '../types/notifications.types';
+import { formatDateTime, timeAgo } from '../utils/notifications.utils';
 
 interface NotificationTableProps {
   notifications: Notification[];
-  onView?: (id: string) => void;
-  onMarkAsRead?: (id: string) => void;
+  onMarkAsRead: (id: string) => void;
 }
 
-/**
- * Displays a list of notifications in a table with timestamp, title, message,
- * platform, type, read/unread status, and actions.
- */
-export const NotificationTable = ({
-  notifications,
-  onView,
-  onMarkAsRead,
-}: NotificationTableProps) => {
-  if (notifications.length === 0) {
-    return (
-      <div className="bg-white shadow rounded-lg border border-gray-200">
-        <div className="px-6 py-8 text-center">
-          <p className="text-gray-500 text-sm">No notifications found.</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bg-white shadow rounded-lg border border-gray-200 overflow-hidden">
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
-          <tr>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Timestamp
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Title
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Message
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Platform
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Type
-            </th>
-            <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Status
-            </th>
-            <th scope="col" className="relative px-6 py-3">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="bg-white divide-y divide-gray-200">
-          {notifications.map((notification) => (
-            <tr
-              key={notification.id}
-              className={`hover:bg-gray-50 transition-colors ${
-                notification.status === 'unread' ? 'bg-blue-50' : ''
+/** A list of alerts, unread first-class, linking to their details. */
+export const NotificationTable = ({ notifications, onMarkAsRead }: NotificationTableProps) => (
+  <ul className="divide-y divide-gray-100 overflow-hidden rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+    {notifications.map((n) => {
+      const unread = n.status === 'unread';
+      const Icon = n.type === 'downtime' ? AlertCircle : CheckCircle2;
+      return (
+        <li key={n.id} className={unread ? 'bg-indigo-50/50 dark:bg-indigo-950/20' : 'bg-white dark:bg-gray-800'}>
+          <div className="flex items-start gap-3 px-4 py-4">
+            <span
+              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                n.type === 'downtime'
+                  ? 'bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400'
+                  : 'bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400'
               }`}
             >
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-500">
-                  {formatDateTime(notification.timestamp)}
-                </div>
-              </td>
-              <td className="px-6 py-4">
-                <div className={`text-sm font-medium ${
-                  notification.status === 'unread' ? 'text-gray-900' : 'text-gray-500'
-                }`}>
-                  {notification.title}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-700 truncate max-w-xs" title={notification.message}>
-                  {notification.message}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <div className="text-sm text-gray-900">
-                  {notification.platformName || 'Unknown platform'}
-                </div>
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <NotificationTypeBadge type={notification.type} />
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap">
-                <NotificationReadBadge status={notification.status} />
-              </td>
-              <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                {notification.status === 'unread' && onMarkAsRead ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onMarkAsRead(notification.id);
-                    }}
-                    className="text-indigo-600 hover:text-indigo-500 text-xs"
-                  >
-                    Mark as read
-                  </button>
-                ) : null}
-                {onView ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onView(notification.id);
-                    }}
-                    className="ml-2 text-indigo-600 hover:text-indigo-500 text-xs"
-                  >
-                    View
-                  </button>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-};
+              <Icon size={17} />
+            </span>
+            <Link to={`/notifications/${encodeURIComponent(n.id)}`} className="min-w-0 flex-1" onClick={() => unread && onMarkAsRead(n.id)}>
+              <span className="flex items-center gap-2">
+                {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />}
+                <span className={`truncate text-sm ${unread ? 'font-semibold text-gray-900 dark:text-white' : 'font-medium text-gray-700 dark:text-gray-300'}`}>
+                  {n.title}
+                </span>
+              </span>
+              <span className="mt-0.5 block truncate text-sm text-gray-500 dark:text-gray-400">{n.message}</span>
+              <span className="mt-1 block text-xs text-gray-400" title={formatDateTime(n.timestamp)}>
+                {timeAgo(n.timestamp)}
+              </span>
+            </Link>
+            {unread && (
+              <button
+                type="button"
+                onClick={() => onMarkAsRead(n.id)}
+                className="shrink-0 text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+              >
+                Mark as read
+              </button>
+            )}
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+);

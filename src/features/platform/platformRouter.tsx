@@ -1,4 +1,5 @@
 import { RouteObject } from 'react-router-dom';
+import { LegacyRouteRedirect } from '../../components/layout/LegacyRouteRedirect';
 import {
   PlatformListPage,
   PlatformAddPage,
@@ -12,19 +13,21 @@ import {
  */
 export const platformRoutes: RouteObject[] = [
   {
-    path: '/platforms',
+    path: '/monitor',
     element: <PlatformListPage />,
   },
   {
-    path: '/platforms/add',
+    path: '/monitor/add',
     element: <PlatformAddPage />,
   },
   {
-    path: '/platforms/edit/:platformId',
+    path: '/monitor/edit/:platformId',
     element: <PlatformEditPage />,
   },
   {
-    path: '/platforms/:platformId',
+    path: '/monitor/:platformId',
     element: <PlatformDetailsPage />,
   },
 ];
+
+platformRoutes.push({ path: '/platforms/*', element: <LegacyRouteRedirect from="/platforms" to="/monitor" /> });

@@ -1,245 +1,234 @@
-import { useState, useEffect } from 'react';
+import { useState, type FormEvent } from 'react';
+import { Hash, Mail, Plus, Send, Trash2, Webhook } from 'lucide-react';
+import { useChannels } from '../hooks/useChannels';
 import { notificationsService } from '../services/notificationsService';
-import { platformService } from '../../platform';
-import type {
-  NotificationPreferences as NotificationPreferencesType,
-  PlatformNotificationPreferences,
-} from '../types/notifications.types';
-import { Platform } from '../../platform/types/platform.types';
+import type { ChannelFormData, ChannelType, NotificationChannel } from '../types/notifications.types';
+import { CHANNEL_TYPE_LABELS } from '../utils/notifications.utils';
+import { useOrganization } from '../../../contexts/OrganizationContext';
+import { canManageOrganization } from '../../client/services/organizationsService';
+import { getUserMessage } from '../../../services/apiClient';
+import { EmptyState, ErrorState, InlineAlert, LoadingState } from '../../../components/ui/Feedback';
+import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
+import { selectClass } from '../../../components/ui/Pagination';
 
-interface NotificationPreferencesProps {
-  onSuccess?: () => void;
-}
+const ICONS: Record<string, typeof Mail> = { email: Mail, slack: Hash, webhook: Webhook };
+
+const DESTINATION: Record<ChannelType, { label: string; placeholder: string; type: string }> = {
+  email: { label: 'Email address', placeholder: 'alerts@yourcompany.com', type: 'email' },
+  slack: { label: 'Slack incoming webhook URL', placeholder: 'https://hooks.slack.com/services/…', type: 'url' },
+  webhook: { label: 'Webhook URL', placeholder: 'https://example.com/uptime-webhook', type: 'url' },
+};
+
+const EMPTY_FORM: ChannelFormData = { name: '', type: 'email', destination: '' };
 
 /**
- * Notification preferences form.
- * Controls global email, downtime, recovery, and anomaly alerts,
- * plus per-platform notification overrides where platforms exist.
+ * Manage where alerts are delivered. Attach channels to platforms from the
+ * platform form to start receiving alerts.
  */
-export const NotificationPreferences = ({ onSuccess }: NotificationPreferencesProps) => {
-  const [preferences, setPreferences] = useState<NotificationPreferencesType>({
-    emailEnabled: true,
-    downtimeAlerts: true,
-    recoveryNotifications: true,
-    anomalyAlerts: true,
-    platformPreferences: {},
-  });
-  const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [saved, setSaved] = useState(false);
+export const NotificationPreferences = () => {
+  const { role } = useOrganization();
+  const manageable = canManageOrganization(role) || role === 'editor';
+  const { channels, loading, error, reload } = useChannels();
 
-  useEffect(() => {
-    notificationsService
-      .getPreferences()
-      .then((prefs) => setPreferences(prefs))
-      .catch((err) => setError(err instanceof Error ? err : new Error('Failed to load preferences')))
-      .finally(() => setLoading(false));
+  const [form, setForm] = useState<ChannelFormData>(EMPTY_FORM);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
-    platformService
-      .getPlatforms()
-      .then((response) => setPlatforms(response.data))
-      .catch(() => setPlatforms([]));
-  }, []);
-
-  const handleGlobalChange = (key: keyof NotificationPreferencesType, value: boolean) => {
-    setPreferences((prev) => ({ ...prev, [key]: value }));
-    setSaved(false);
-  };
-
-  const handlePlatformChange = (
-    platformId: string,
-    key: keyof PlatformNotificationPreferences,
-    value: boolean,
-  ) => {
-    setPreferences((prev) => ({
-      ...prev,
-      platformPreferences: {
-        ...prev.platformPreferences,
-        [platformId]: {
-          ...prev.platformPreferences[platformId],
-          [key]: value,
-        },
-      },
-    }));
-    setSaved(false);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFormError(null);
+    setSaving(true);
     try {
-      const { platformPreferences, ...globalPrefs } = preferences;
-      await notificationsService.updatePreferences(globalPrefs);
-
-      for (const [platformId, platformPrefs] of Object.entries(platformPreferences)) {
-        await notificationsService.updatePlatformPreferences(platformId, platformPrefs);
-      }
-
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-      onSuccess?.();
+      const channel = await notificationsService.createChannel(form);
+      setForm(EMPTY_FORM);
+      setShowForm(false);
+      setNotice({ tone: 'success', text: `"${channel.name}" was added. Attach it to platforms to receive alerts.` });
+      await reload();
     } catch (err) {
-      setError(err instanceof Error ? err : new Error('Failed to save preferences'));
+      setFormError(getUserMessage(err, 'We could not add this channel. Please check the details and try again.'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const getPlatformPrefs = (platformId: string): PlatformNotificationPreferences => {
-    return (
-      preferences.platformPreferences[platformId] ?? {
-        emailEnabled: preferences.emailEnabled,
-        downtimeAlerts: preferences.downtimeAlerts,
-        recoveryNotifications: preferences.recoveryNotifications,
-        anomalyAlerts: preferences.anomalyAlerts,
-      }
-    );
+  const handleTest = async (channel: NotificationChannel) => {
+    setBusyId(channel.id);
+    setNotice(null);
+    try {
+      const result = await notificationsService.testChannel(channel.id);
+      setNotice({ tone: result.ok ? 'success' : 'error', text: result.message });
+    } catch (err) {
+      setNotice({ tone: 'error', text: getUserMessage(err, 'We could not send a test alert. Please try again.') });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  if (loading) {
-    return (
-      <div className="bg-white shadow rounded-lg border border-gray-200 p-8 text-center">
-        <p className="text-sm text-gray-500">Loading preferences...</p>
-      </div>
-    );
-  }
+  const handleDelete = async (channel: NotificationChannel) => {
+    if (!window.confirm(`Remove "${channel.name}"? Monitors using it will stop sending alerts there.`)) return;
+    setBusyId(channel.id);
+    setNotice(null);
+    try {
+      await notificationsService.deleteChannel(channel.id);
+      setNotice({ tone: 'success', text: `"${channel.name}" was removed.` });
+      await reload();
+    } catch (err) {
+      setNotice({ tone: 'error', text: getUserMessage(err, 'We could not remove this channel. Please try again.') });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const destination = DESTINATION[form.type];
 
   return (
-    <form onSubmit={handleSave} className="bg-white shadow rounded-lg border border-gray-200 p-6 space-y-6">
-      <div>
-        <h2 className="text-sm font-semibold text-gray-900 mb-4">Notification Preferences</h2>
-        <p className="text-xs text-gray-500 mb-4">
-          Configure how you receive notifications. Changes are saved automatically.
-        </p>
-      </div>
+    <div className="space-y-4">
+      {notice && (
+        <InlineAlert tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </InlineAlert>
+      )}
 
-      <div className="border-t border-gray-200 pt-4 space-y-4">
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">Global Preferences</h3>
-        <div className="space-y-3">
-          <label className="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences.emailEnabled}
-              onChange={(e) => handleGlobalChange('emailEnabled', e.target.checked)}
-              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>Email notifications</span>
-          </label>
-          <label className="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences.downtimeAlerts}
-              onChange={(e) => handleGlobalChange('downtimeAlerts', e.target.checked)}
-              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>Downtime alerts</span>
-          </label>
-          <label className="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences.recoveryNotifications}
-              onChange={(e) => handleGlobalChange('recoveryNotifications', e.target.checked)}
-              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>Recovery notifications</span>
-          </label>
-          <label className="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={preferences.anomalyAlerts}
-              onChange={(e) => handleGlobalChange('anomalyAlerts', e.target.checked)}
-              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>Anomaly alerts</span>
-          </label>
+      <section className={`${cardClass} p-6`}>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Alert channels</h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Where we send downtime and recovery alerts.
+            </p>
+          </div>
+          {manageable && !showForm && (
+            <button type="button" onClick={() => setShowForm(true)} className={buttonClasses.primary}>
+              <Plus size={16} />
+              Add channel
+            </button>
+          )}
         </div>
-      </div>
 
-      {platforms.length > 0 && (
-        <div className="border-t border-gray-200 pt-4 space-y-4">
-          <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-            Per-Platform Preferences
-          </h3>
-          <p className="text-xs text-gray-500 mb-4">
-            Override global settings for individual platforms.
-          </p>
-          <div className="space-y-3">
-            {platforms.map((platform) => {
-              const prefs = getPlatformPrefs(platform.id);
+        {showForm && (
+          <form onSubmit={handleCreate} noValidate className="mb-6 space-y-4 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+            {formError && <InlineAlert tone="error">{formError}</InlineAlert>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="channel-type" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Type
+                </label>
+                <select
+                  id="channel-type"
+                  value={form.type}
+                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as ChannelType, destination: '' }))}
+                  className={selectClass}
+                >
+                  <option value="email">Email</option>
+                  <option value="slack">Slack</option>
+                  <option value="webhook">Webhook</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="channel-name" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Name
+                </label>
+                <input
+                  id="channel-name"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. On-call team"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="channel-destination" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                {destination.label}
+              </label>
+              <input
+                id="channel-destination"
+                type={destination.type}
+                value={form.destination}
+                onChange={(e) => setForm((f) => ({ ...f, destination: e.target.value }))}
+                placeholder={destination.placeholder}
+                className={inputClass}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className={buttonClasses.secondary}
+                onClick={() => {
+                  setShowForm(false);
+                  setForm(EMPTY_FORM);
+                  setFormError(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className={buttonClasses.primary}>
+                {saving ? 'Adding…' : 'Add channel'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <LoadingState label="Loading channels…" />
+        ) : error ? (
+          <ErrorState title="Channels couldn't be loaded" message={error} onRetry={() => void reload()} />
+        ) : channels.length === 0 ? (
+          <EmptyState
+            icon={<Mail size={24} />}
+            title="No alert channels yet"
+            message="Add an email address, Slack channel or webhook to be told the moment a platform goes down."
+          />
+        ) : (
+          <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+            {channels.map((channel) => {
+              const Icon = ICONS[channel.type] ?? Send;
               return (
-                <div key={platform.id} className="p-4 border border-gray-200 rounded-lg">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm font-medium text-gray-900">{platform.name}</span>
-                    <span className="text-xs text-gray-500">{platform.url}</span>
+                <li key={channel.id} className="flex items-center gap-3 py-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                    <Icon size={17} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{channel.name}</p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                      {CHANNEL_TYPE_LABELS[channel.type] ?? channel.type}
+                      {channel.destination ? ` · ${channel.destination}` : ''}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={prefs.emailEnabled}
-                        onChange={(e) =>
-                          handlePlatformChange(platform.id, 'emailEnabled', e.target.checked)
-                        }
-                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      Email
-                    </label>
-                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={prefs.downtimeAlerts}
-                        onChange={(e) =>
-                          handlePlatformChange(platform.id, 'downtimeAlerts', e.target.checked)
-                        }
-                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      Downtime
-                    </label>
-                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={prefs.recoveryNotifications}
-                        onChange={(e) =>
-                          handlePlatformChange(platform.id, 'recoveryNotifications', e.target.checked)
-                        }
-                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      Recovery
-                    </label>
-                    <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={prefs.anomalyAlerts}
-                        onChange={(e) =>
-                          handlePlatformChange(platform.id, 'anomalyAlerts', e.target.checked)
-                        }
-                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      Anomaly
-                    </label>
+                  <div className="flex shrink-0 items-center gap-3 text-sm font-medium">
+                    <button
+                      type="button"
+                      disabled={busyId === channel.id}
+                      onClick={() => void handleTest(channel)}
+                      className="text-indigo-600 hover:text-indigo-500 disabled:opacity-50 dark:text-indigo-400"
+                    >
+                      {busyId === channel.id ? 'Sending…' : 'Send test'}
+                    </button>
+                    {manageable && (
+                      <button
+                        type="button"
+                        disabled={busyId === channel.id}
+                        onClick={() => void handleDelete(channel)}
+                        className="text-red-600 hover:text-red-500 disabled:opacity-50"
+                        aria-label={`Remove ${channel.name}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
-        </div>
-      )}
+          </ul>
+        )}
+      </section>
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={loading || saved}
-          className="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
-        >
-          {saved ? 'Saved!' : 'Save Preferences'}
-        </button>
-      </div>
-
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <h3 className="text-sm text-red-800 font-medium">Error saving preferences</h3>
-          <p className="mt-1 text-sm text-red-600">{error.message}</p>
-        </div>
-      )}
-    </form>
+      <p className="text-sm text-gray-500 dark:text-gray-400">
+        Tip: choose which channels each platform alerts in the platform's <span className="font-medium">Edit</span> screen.
+      </p>
+    </div>
   );
 };

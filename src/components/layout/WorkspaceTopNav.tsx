@@ -1,54 +1,89 @@
-import { useLocation } from 'react-router-dom';
-import { Bell, LayoutDashboard } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Bell, Menu } from 'lucide-react';
+import { useOrganization } from '../../contexts/OrganizationContext';
+import { notificationsService } from '../../features/notifications/services/notificationsService';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
-const BREADCRUMB_MAP: Record<string, string> = {
-  '/dashboard': 'Overview',
-  '/platforms': 'Platforms',
-  '/logs': 'Logs & incidents',
-  '/incidents': 'Incidents',
-  '/notifications': 'Notifications',
-  '/settings': 'Settings',
-  '/company/team': 'Company team',
-};
+const TITLES: Array<[RegExp, string]> = [
+  [/^\/$/, 'Overview'],
+  [/^\/dashboard$/, 'Overview'],
+  [/^\/platforms(?:\/.*)?$/, 'Platforms'],
+  [/^\/monitor\/add$/, 'Add monitor'],
+  [/^\/monitor\/edit\/[^/]+$/, 'Edit monitor'],
+  [/^\/monitor\/[^/]+$/, 'Monitor details'],
+  [/^\/monitor$/, 'Monitor'],
+  [/^\/projects\/add$/, 'Add project'],
+  [/^\/projects\/edit\/[^/]+$/, 'Edit project'],
+  [/^\/projects\/[^/]+$/, 'Project details'],
+  [/^\/projects$/, 'Projects'],
+  [/^\/incidents\/[^/]+$/, 'Incident details'],
+  [/^\/incidents$/, 'Incidents'],
+  [/^\/logs$/, 'Check logs'],
+  [/^\/notifications\/preferences$/, 'Alert channels'],
+  [/^\/notifications\/[^/]+$/, 'Notification'],
+  [/^\/notifications$/, 'Notifications'],
+  [/^\/company\/team$/, 'Team'],
+  [/^\/settings$/, 'Settings'],
+];
 
-export const WorkspaceTopNav = () => {
-  const location = useLocation();
+const UNREAD_REFRESH_MS = 60_000;
 
-  const getWorkspaceName = () => {
-    const path = location.pathname;
+export const WorkspaceTopNav = ({ onOpenMenu }: { onOpenMenu: () => void }) => {
+  const { pathname } = useLocation();
+  const { organizationId } = useOrganization();
+  const [unread, setUnread] = useState(0);
 
-    // Platform details
-    if (/^\/platforms\/\w+$/.test(path)) return 'Platform Details';
-    // Incident details
-    if (/^\/incidents\/\w+$/.test(path)) return 'Incident Details';
-    // Client details
-    if (/^\/clients\/\w+$/.test(path)) return 'Client Details';
-    // Client edit
-    if (/^\/clients\/edit\/\w+$/.test(path)) return 'Edit Client';
+  const title = TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? 'Dashboard';
 
-    return BREADCRUMB_MAP[path] || 'Dashboard';
-  };
+  useEffect(() => {
+    if (!organizationId) {
+      setUnread(0);
+      return;
+    }
+    let cancelled = false;
+    const load = () =>
+      notificationsService
+        .getUnreadCount()
+        .then((count) => !cancelled && setUnread(count))
+        .catch(() => undefined); // The badge is optional; never interrupt the page for it.
+    void load();
+    const timer = setInterval(load, UNREAD_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [organizationId, pathname]);
 
   return (
-    <header className="sticky top-0 z-20 bg-white border-b border-gray-100 dark:bg-gray-800 dark:border-gray-700 ">
+    <header className="sticky top-0 z-30 border-b border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800">
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded bg-indigo-100 dark:bg-indigo-900 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-            <LayoutDashboard size={18} strokeWidth={2} />
-          </div>
-          <span className="font-semibold text-gray-900 dark:text-white text-sm">
-            {getWorkspaceName()}
-          </span>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            className="rounded-md p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 md:hidden"
+            aria-label="Open menu"
+          >
+            <Menu size={20} />
+          </button>
+          <span className="text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 relative"
-            aria-label="Notifications"
-          >
-            <Bell size={18} strokeWidth={1.5} />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border border-white" />
-          </button>
+        <ThemeToggle />
+        <Link
+          to="/notifications"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        >
+          <Bell size={18} strokeWidth={1.5} />
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </Link>
         </div>
       </div>
     </header>

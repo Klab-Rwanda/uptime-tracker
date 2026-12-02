@@ -1,113 +1,62 @@
-import { LogLevel } from '../types/logsIncidents.types';
+import type { LogLevel } from '../types/logsIncidents.types';
+import { selectClass } from '../../../components/ui/Pagination';
+import { inputClass } from '../../../components/ui/styles';
 
-interface LogFilterProps {
+export interface LogFilterValues {
   level: LogLevel | 'all';
-  platformId: string | null | 'all';
-  startDate: string | null;
-  endDate: string | null;
-  platforms: { id: string; name: string }[];
-  onChange: (filters: Partial<{
-    level: LogLevel | undefined;
-    platformId: string | null | undefined;
-    startDate: string | null;
-    endDate: string | null;
-  }>) => void;
+  platformId: string | 'all';
+  startDate: string;
+  endDate: string;
 }
 
-/**
- * Filter controls for logs: severity level, platform, and date range.
- */
-export const LogFilters = ({
-  level,
-  platformId,
-  startDate,
-  endDate,
-  platforms,
-  onChange,
-}: LogFilterProps) => {
-  const handleLevelChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange({
-      level: e.target.value === 'all' ? undefined : (e.target.value as LogLevel),
-    });
-  };
+interface LogFiltersProps {
+  values: LogFilterValues;
+  platforms: { id: string; name: string }[];
+  onChange: (next: Partial<LogFilterValues>) => void;
+}
 
-  const handlePlatformChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange({
-      platformId: e.target.value === 'all' ? null : e.target.value,
-    });
-  };
-
-  const handleStartDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange({ startDate: e.target.value });
-  };
-
-  const handleEndDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange({ endDate: e.target.value });
-  };
-
-  const severityOptions: { label: string; value: LogLevel | 'all' }[] = [
-    { label: 'All Severity', value: 'all' },
-    { label: 'INFO', value: 'INFO' },
-    { label: 'WARNING', value: 'WARNING' },
-    { label: 'ERROR', value: 'ERROR' },
-    { label: 'DEBUG', value: 'DEBUG' },
-    { label: 'TRACE', value: 'TRACE' },
-  ];
-
-  return (
-    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start gap-4">
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full min-w-0 flex-1">
-        <div className="flex flex-col gap-1 min-w-0 flex-1">
-          <label className="text-sm font-medium text-gray-700">Severity:</label>
-          <select
-            value={level}
-            onChange={handleLevelChange}
-            className="block w-full pl-3 pr-10 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
-          >
-            {severityOptions.map((option) => (
-              <option key={option.value} value={option.value} className="text-sm">
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1 min-w-0 flex-1 ml-4 sm:ml-0">
-          <label className="text-sm font-medium text-gray-700">Platform:</label>
-          <select
-            value={platformId ?? 'all'}
-            onChange={handlePlatformChange}
-            className="block w-full pl-3 pr-10 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
-          >
-            <option value="all">All Platforms</option>
-            {platforms.map((platform) => (
-              <option key={platform.id} value={platform.id} className="text-sm">
-                {platform.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full min-w-0 flex-1">
-        <div className="flex flex-col gap-1 min-w-0 flex-1">
-          <label className="text-sm font-medium text-gray-700">From:</label>
-          <input
-            type="date"
-            value={startDate ?? ''}
-            onChange={handleStartDateChange}
-            className="block w-full pl-3 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
-          />
-        </div>
-        <div className="flex flex-col gap-1 min-w-0 flex-1 ml-2 sm:ml-0 mt-2 sm:mt-0">
-          <label className="text-sm font-medium text-gray-700">To:</label>
-          <input
-            type="date"
-            value={endDate ?? ''}
-            onChange={handleEndDateChange}
-            className="block w-full pl-3 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
-          />
-        </div>
-      </div>
-    </div>
-  );
-};
+/** Filters for check logs: result, platform and date range. */
+export const LogFilters = ({ values, platforms, onChange }: LogFiltersProps) => (
+  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <select
+      aria-label="Filter by result"
+      value={values.level}
+      onChange={(e) => onChange({ level: e.target.value as LogLevel | 'all' })}
+      className={selectClass}
+    >
+      <option value="all">All results</option>
+      <option value="INFO">Success</option>
+      <option value="ERROR">Failure</option>
+      <option value="WARNING">Pending</option>
+    </select>
+    <select
+      aria-label="Filter by platform"
+      value={values.platformId}
+      onChange={(e) => onChange({ platformId: e.target.value })}
+      className={selectClass}
+    >
+      <option value="all">All platforms</option>
+      {platforms.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+    <input
+      type="date"
+      aria-label="From date"
+      value={values.startDate}
+      max={values.endDate || undefined}
+      onChange={(e) => onChange({ startDate: e.target.value })}
+      className={inputClass}
+    />
+    <input
+      type="date"
+      aria-label="To date"
+      value={values.endDate}
+      min={values.startDate || undefined}
+      onChange={(e) => onChange({ endDate: e.target.value })}
+      className={inputClass}
+    />
+  </div>
+);

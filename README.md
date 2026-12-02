@@ -66,6 +66,52 @@ See [docs/PROJECT_STRUCTURE.md](./docs/PROJECT_STRUCTURE.md) for a detailed expl
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines on how to contribute to this project.
 
+## API Integration Status
+
+The frontend consumes the hosted PulseMonitor API at `https://uptime-tracker-api.onrender.com`,
+proxied through Vite at `/api/*` during development. Below is the current integration status
+for each feature area.
+
+| Feature | Endpoint(s) | Status | Notes |
+|---------|------------|--------|-------|
+| Platforms (Monitors) | `GET/POST/PATCH/DELETE /v1/monitors/*` | ✅ Implemented | `src/features/platform/services/platformService.ts` |
+| Incidents | `GET/POST/PATCH/DELETE /v1/incidents/*`, `POST /v1/incidents/{id}/resolve` | ✅ Implemented | `src/features/logs-incidents/services/logsIncidentsService.ts` |
+| Clients | `GET/POST/PATCH/DELETE /v1/clients/*` | ⚠️ Not documented | Endpoints not in public API spec — add to backend or map to `/v1/organizations/*` |
+| Logs | `GET /v1/logs/*` | ⚠️ Not documented | Endpoints not in public API spec — add to backend when available |
+| Notification Channels | `GET/POST/PATCH/DELETE /v1/notification-channels/*` | ✅ Implemented | `src/features/notifications/services/notificationsService.ts` |
+| Notification Preferences | `GET/PATCH /v1/notification-preferences/*` | ❌ Not implemented | Throws "not yet implemented" error |
+| Mark as Read | `POST /v1/notifications/{id}/read` | ❌ Not implemented | Throws "not yet implemented" error |
+
+### Adding missing backend endpoints
+
+If an endpoint is missing, either:
+
+1. **Add it to the backend** (PulseMonitor API at `uptime-tracker-api.onrender.com`), then update the corresponding service file to call it.
+2. **Map to an existing endpoint** (e.g., clients → organizations), then update the service file accordingly.
+3. **Flag as "not yet implemented"** — keep the throwing stub in the service and update this table.
+
 ## License
 
 MIT
+# Admin dashboard
+
+The admin workspace is available at `/admin/login`. It shares the app theme and
+uses real API authentication unless local test mode is explicitly enabled. Data
+is aggregated from organizations returned by `GET /v1/organizations` and is
+labelled as accessible organizations only.
+
+Use `VITE_API_URL=/api` in `.env` for the existing Vite proxy, or set it to the
+API origin (`https://uptime-tracker-api.onrender.com`) where browser CORS is
+configured. The API routes and response envelopes are defined in the service layer at
+`src/features/admin/adminService.ts`.
+
+Set `VITE_ADMIN_TEST_LOGIN=true` in a local `.env.local` to enable the local
+development-only login. It is disabled by default, cannot run in production,
+and has no API token. The admin API facade is in
+`src/features/admin/auth/adminAuthService.ts`; remove
+`src/features/admin/auth/adminTestAuth.local.ts` when backend login is ready.
+
+The API spec has no `/v1/admin` routes or platform-wide organization listing.
+The admin therefore displays only organizations the signed-in account can
+access. A super-admin backend role and cross-organization permissions are still
+needed for platform-wide administration.

@@ -1,13 +1,20 @@
+/**
+ * A client groups platforms together. Backed by the API's "projects".
+ */
 export interface Client {
   id: string;
   name: string;
-  description: string;
-  email: string;
-  phone: string;
-  address: string;
-  status: 'active' | 'inactive' | 'pending';
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  platformCount: number;
+  onlineCount: number;
+  offlineCount: number;
+}
+
+export interface ClientFilters {
+  search?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface ClientListResponse {
@@ -16,18 +23,7 @@ export interface ClientListResponse {
   page: number;
   limit: number;
 }
-export interface ClientFilters {
-  search?: string;
-  status?: Client['status'];
-  page?: number;
-  limit?: number;
-}
 
 export interface ClientFormData {
   name: string;
-  description: string;
-  email: string;
-  phone: string;
-  address: string;
-  status: Client['status'];
 }

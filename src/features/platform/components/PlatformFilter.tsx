@@ -1,46 +1,47 @@
-import { Platform, PlatformFilters } from '../types/platform.types';
+import { useAllClients } from '../../client/hooks/useClients';
+import { selectClass } from '../../../components/ui/Pagination';
+import { STATUS_OPTIONS } from '../utils/platform.utils';
+import type { PlatformStatus } from '../types/platform.types';
 
 interface PlatformFilterProps {
-  status: Platform['status'] | 'all';
-  clientId: string | null | 'all';
-  onChange: (filters: Partial<PlatformFilters>) => void;
+  status: PlatformStatus | 'all';
+  clientId: string | 'all';
+  onStatusChange: (status: PlatformStatus | 'all') => void;
+  onClientChange: (clientId: string | 'all') => void;
 }
 
-/**
- * Filter control for platform status and client assignment.
- */
-export const PlatformFilter = ({ status, clientId, onChange }: PlatformFilterProps) => {
-  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange({ status: e.target.value === 'all' ? undefined : (e.target.value as Platform['status']) });
-  };
-
-  const handleClientIdChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange({ clientId: e.target.value === 'all' ? null : (e.target.value as string) });
-  };
+/** Status and project filters for the monitor list. */
+export const PlatformFilter = ({ status, clientId, onStatusChange, onClientChange }: PlatformFilterProps) => {
+  const { clients } = useAllClients();
 
   return (
-    <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-      <label className="text-sm font-medium text-gray-700">Status:</label>
+    <div className="flex flex-col gap-2 sm:flex-row">
       <select
+        aria-label="Filter by status"
         value={status}
-        onChange={handleStatusChange}
-        className="mt-1 block w-full pl-3 pr-10 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
+        onChange={(e) => onStatusChange(e.target.value as PlatformStatus | 'all')}
+        className={selectClass}
       >
-        <option value="all">All Statuses</option>
-        <option value="online">Online</option>
-        <option value="offline">Offline</option>
-        <option value="degraded">Degraded</option>
-        <option value="unknown">Unknown</option>
+        <option value="all">All statuses</option>
+        {STATUS_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
       </select>
-
-      <label className="text-sm font-medium text-gray-700 ml-4">Client:</label>
       <select
-        value={clientId ?? 'all'}
-        onChange={handleClientIdChange}
-        className="mt-1 block w-full pl-3 pr-10 py-2 text-sm bg-white border border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md"
+        aria-label="Filter by project"
+        value={clientId}
+        onChange={(e) => onClientChange(e.target.value)}
+        className={selectClass}
       >
-        <option value="all">All Clients</option>
-        <option value="">Unassigned</option>
+        <option value="all">All projects</option>
+        <option value="none">No project</option>
+        {clients.map((client) => (
+          <option key={client.id} value={client.id}>
+            {client.name}
+          </option>
+        ))}
       </select>
     </div>
   );

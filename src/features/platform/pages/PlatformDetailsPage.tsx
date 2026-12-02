@@ -1,242 +1,219 @@
-import { useNavigate, useParams } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import { platformDetailsService } from '../services';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Pause, Pencil, Play, RefreshCw, Trash2, Zap } from 'lucide-react';
+import { usePlatform } from '../hooks/usePlatform';
+import { platformService } from '../services/platformService';
+import { platformDetailsService } from '../services/platformDetailsService';
 import { StatusBadge } from '../components/StatusBadge';
 import { AvailabilityMetrics } from '../components/AvailabilityMetrics';
-import { ResponseTimeMetrics } from '../components/ResponseTimeMetrics';
 import { MonitoringHistory } from '../components/MonitoringHistory';
-import { UptimePercentage } from '../components/UptimePercentage';
-import { PlatformMetrics, PlatformAvailability, PlatformMonitoringHistory } from '../types/platformDetails.types';
-import { Platform } from '../types/platform.types';
-import { formatDateTime } from '../utils/platform.utils';
+import { formatDateTime, formatInterval } from '../utils/platform.utils';
+import { useApiData } from '../../../hooks/useApiData';
+import { useOrganization } from '../../../contexts/OrganizationContext';
+import { canEdit } from '../../client/services/organizationsService';
+import { getUserMessage } from '../../../services/apiClient';
+import { ErrorState, InlineAlert, LoadingState } from '../../../components/ui/Feedback';
+import { buttonClasses, cardClass } from '../../../components/ui/styles';
 
-/**
- * Platform details page.
- * Displays detailed information about a single platform including
- * metrics, availability, monitoring history, and related data.
- */
+const Detail = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div>
+    <dt className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{label}</dt>
+    <dd className="mt-1 text-sm text-gray-900 dark:text-gray-100">{children}</dd>
+  </div>
+);
+
 export const PlatformDetailsPage = () => {
   const navigate = useNavigate();
-  const { platformId } = useParams<{ platformId: string }>();
-  const [platform, setPlatform] = useState<Platform | null>(null);
-  const [metrics, setMetrics] = useState<PlatformMetrics>({
-    uptimePercentage: null,
-    averageResponseTime: null,
-    currentResponseTime: null,
-    availabilityInformation: [],
+  const { platformId = '' } = useParams<{ platformId: string }>();
+  const { role } = useOrganization();
+  const editable = canEdit(role);
+
+  const { platform, loading, error, reload } = usePlatform(platformId);
+  const checks = useApiData(() => platformDetailsService.getCheckSummary(platformId), [platformId], {
+    enabled: Boolean(platformId),
+    errorMessage: 'We could not load the check history for this platform.',
   });
-  const [availability, setAvailability] = useState<PlatformAvailability>({
-    status: 'unknown',
-    lastCheck: null,
-    lastSuccessfulCheck: null,
-    totalChecks: 0,
-    successfulChecks: 0,
-    lastCheckDurationMs: null,
-  });
-  const [history, setHistory] = useState<PlatformMonitoringHistory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    const fetchPlatformDetails = async () => {
-      if (!platformId) return;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
 
-      try {
-        setLoading(true);
-        setError(null);
+  const refreshAll = async () => {
+    await Promise.all([reload(), checks.reload()]);
+  };
 
-        const platformData = await platformDetailsService.getPlatformDetails(platformId);
-        setPlatform(platformData);
+  const run = async (key: string, action: () => Promise<{ tone: 'success' | 'error' | 'info'; text: string } | void>, failure: string) => {
+    setBusy(key);
+    setNotice(null);
+    try {
+      const result = await action();
+      if (result) setNotice(result);
+    } catch (err) {
+      setNotice({ tone: 'error', text: getUserMessage(err, failure) });
+    } finally {
+      setBusy(null);
+    }
+  };
 
-        const metricsData = await platformDetailsService.getPlatformMetrics(platformId);
-        setMetrics(metricsData);
-
-        const availabilityData = await platformDetailsService.getAvailability(platformId);
-        setAvailability(availabilityData);
-
-        const historyData = await platformDetailsService.getMonitoringHistory(platformId, 100);
-        setHistory(historyData);
-      } catch (err) {
-        setError(err instanceof Error ? err : new Error('Failed to load platform details'));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPlatformDetails();
-  }, [platformId]);
-
-  if (loading) {
-    return (
-      <div className="py-8 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-center h-64">
-          <p className="text-gray-500">Loading platform details...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingState label="Loading monitor…" />;
 
   if (error || !platform) {
     return (
-      <div className="py-8 px-4 sm:px-6 lg:px-8">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <h3 className="text-red-800 font-medium">Platform not found</h3>
-          <p className="mt-1 text-red-600">{error?.message}</p>
-          <button
-            onClick={() => navigate('/platforms')}
-            className="mt-2 text-sm text-indigo-600 hover:text-indigo-500"
-          >
-            Back to platform list
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!platform) {
-    return (
-      <div className="py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-8 text-center">
-            <p className="text-sm text-gray-500">Platform not found.</p>
-          </div>
-        </div>
+      <div className="mx-auto max-w-3xl px-4 py-8">
+        <ErrorState
+          title="Platform unavailable"
+          message={error ?? 'This monitor could not be found. It may have been deleted.'}
+          onRetry={error ? () => void reload() : undefined}
+          action={
+            <Link to="/monitor" className={buttonClasses.secondary}>
+              Back to monitors
+            </Link>
+          }
+        />
       </div>
     );
   }
 
   return (
-    <div className="py-8 px-4 sm:px-6 lg:px-8">
-      <div className="flex justify-between items-center mb-6">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{platform.name}</h1>
-          <p className="mt-1 text-gray-500">Platform details</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => navigate(`/platforms/edit/${platform.id}`)}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            Edit
-          </button>
-          <button
-            onClick={() => navigate('/platforms')}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400"
-          >
-            Back
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white shadow rounded-lg border border-gray-200">
-        <div className="px-4 py-5 sm:p-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Name
-              </p>
-              <p className="text-sm text-gray-900 font-medium">{platform.name}</p>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                URL
-              </p>
-              <p className="text-sm text-gray-900 truncate">{platform.url}</p>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Description
-              </p>
-              <p className="text-sm text-gray-900">{platform.description}</p>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Status
-              </p>
-              <div className="flex items-center">
+          <Link to="/monitor" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white">
+            <ArrowLeft size={14} />
+            Monitor
+          </Link>
+          <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="truncate text-2xl font-bold text-gray-900 dark:text-white">{platform.name}</h1>
                 <StatusBadge status={platform.status} />
               </div>
+              {platform.type === 'http' || platform.type === 'https' ? (
+                <a href={platform.url} target="_blank" rel="noreferrer noopener" className="mt-1 block truncate text-sm text-indigo-600 hover:underline dark:text-indigo-400">
+                  {platform.url}
+                </a>
+              ) : (
+                <p className="mt-1 truncate text-sm text-gray-600 dark:text-gray-300">{platform.url}</p>
+              )}
             </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Client
-              </p>
-              <p className="text-sm text-gray-900">{platform.clientName || 'Unassigned'}</p>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Monitoring Interval
-              </p>
-              <p className="text-sm text-gray-900">{platform.monitoringInterval} seconds</p>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-4 sm:p-5">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Last Checked
-              </p>
-              <p className="text-sm text-gray-900">
-                {platform.lastChecked ? formatDateTime(platform.lastChecked) : 'N/A'}
-              </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void refreshAll()} className={buttonClasses.secondary}>
+                <RefreshCw size={15} />
+                Refresh
+              </button>
+              {editable && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    className={buttonClasses.secondary}
+                    onClick={() =>
+                      void run(
+                        'test',
+                        async () => {
+                          const result = await platformService.testPlatform(platform.id);
+                          void checks.reload();
+                          return { tone: result.ok ? 'success' : 'error', text: result.message };
+                        },
+                        'We could not run a test check right now. Please try again.',
+                      )
+                    }
+                  >
+                    <Zap size={15} />
+                    {busy === 'test' ? 'Checking…' : 'Check now'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    className={buttonClasses.secondary}
+                    onClick={() =>
+                      void run(
+                        'pause',
+                        async () => {
+                          if (platform.isActive) await platformService.pausePlatform(platform.id);
+                          else await platformService.resumePlatform(platform.id);
+                          await reload();
+                          return { tone: 'success', text: platform.isActive ? 'Monitoring paused.' : 'Monitoring resumed.' };
+                        },
+                        platform.isActive ? 'We could not pause monitoring.' : 'We could not resume monitoring.',
+                      )
+                    }
+                  >
+                    {platform.isActive ? <Pause size={15} /> : <Play size={15} />}
+                    {platform.isActive ? 'Pause' : 'Resume'}
+                  </button>
+                  <button type="button" onClick={() => navigate(`/monitor/edit/${platform.id}`)} className={buttonClasses.secondary}>
+                    <Pencil size={15} />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    className={buttonClasses.danger}
+                    onClick={() => {
+                      if (!window.confirm(`Delete "${platform.name}"? Its check history will be removed too. This can't be undone.`)) return;
+                      void run(
+                        'delete',
+                        async () => {
+                          await platformService.deletePlatform(platform.id);
+                          navigate('/monitor');
+                        },
+                        'We could not delete this platform. Please try again.',
+                      );
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="space-y-6">
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-6">
-            <h2 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-4">
-              Platform Metrics
-            </h2>
-            <div className="grid grid-cols-1 gap-4">
-              <ResponseTimeMetrics metrics={metrics} />
-              <UptimePercentage metrics={metrics} />
-            </div>
+        {notice && (
+          <InlineAlert tone={notice.tone} onDismiss={() => setNotice(null)}>
+            {notice.text}
+          </InlineAlert>
+        )}
+
+        <section className={`${cardClass} p-6`}>
+          <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              <Detail label="Project">
+              {platform.clientId ? (
+                <Link to={`/projects/${platform.clientId}`} className="text-indigo-600 hover:underline dark:text-indigo-400">
+                  {platform.clientName ?? 'View project'}
+                </Link>
+              ) : (
+                'No project'
+              )}
+            </Detail>
+            <Detail label="Monitor type">{platform.type.toUpperCase()}</Detail>
+            <Detail label="Checked">{formatInterval(platform.monitoringInterval)}</Detail>
+            <Detail label="Timeout">{platform.timeoutSeconds} seconds</Detail>
+            <Detail label="Last checked">{platform.lastChecked ? formatDateTime(platform.lastChecked) : 'Not checked yet'}</Detail>
+          </dl>
+        </section>
+
+        <section className={`${cardClass} p-6`}>
+          <h2 className="mb-4 text-base font-semibold text-gray-900 dark:text-white">Performance</h2>
+          {checks.loading ? (
+            <LoadingState label="Loading checks…" />
+          ) : checks.error ? (
+            <ErrorState title="Check history unavailable" message={checks.error} onRetry={() => void checks.reload()} />
+          ) : checks.data ? (
+            <AvailabilityMetrics metrics={checks.data.metrics} availability={checks.data.availability} />
+          ) : null}
+        </section>
+
+        <section className={`${cardClass} p-6`}>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Recent checks</h2>
+            <Link to={`/logs?platform=${platform.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
+              View all logs
+            </Link>
           </div>
-        </div>
-
-        <div className="space-y-6">
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-6">
-            <h2 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-4">
-              Availability
-            </h2>
-            <div className="grid grid-cols-1 gap-4">
-              <AvailabilityMetrics availability={availability} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <div className="bg-white shadow rounded-lg border border-gray-200">
-          <div className="px-4 py-5 sm:p-6">
-            <h2 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-4">
-              Monitoring History
-            </h2>
-            <MonitoringHistory history={history} loading={loading} />
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <button
-          onClick={() => window.location.reload()}
-          className="text-sm text-indigo-600 hover:text-indigo-500 flex items-center gap-1"
-        >
-          <svg
-            className="h-4 w-4"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              fillRule="evenodd"
-              d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1z"
-              clipRule="evenodd"
-            />
-          </svg>
-          Refresh
-        </button>
+          {checks.data && <MonitoringHistory history={checks.data.history} />}
+        </section>
       </div>
     </div>
   );

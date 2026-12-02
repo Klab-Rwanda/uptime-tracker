@@ -1,69 +1,38 @@
-import { PlatformAvailability } from '../types/platformDetails.types';
-import { StatusBadge } from './StatusBadge';
-import { formatDateTime } from '../utils/platform.utils';
+import type { PlatformAvailability, PlatformMetrics } from '../types/platformDetails.types';
+import { formatDateTime, formatResponseTime } from '../utils/platform.utils';
 
-interface AvailabilityMetricsProps {
+const Stat = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
+  <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
+    <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{label}</p>
+    <p className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{value}</p>
+    {hint && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
+  </div>
+);
+
+/** Uptime, response-time and check statistics derived from recent checks. */
+export const AvailabilityMetrics = ({
+  metrics,
+  availability,
+}: {
+  metrics: PlatformMetrics;
   availability: PlatformAvailability;
-}
-
-/**
- * Displays platform availability metrics including status,
- * last check time, and check statistics.
- */
-export const AvailabilityMetrics = ({ availability }: AvailabilityMetricsProps) => {
-  const { status, lastCheck, lastSuccessfulCheck, totalChecks, successfulChecks, lastCheckDurationMs } = availability;
-
+}) => {
+  const sample = metrics.sampleSize > 0 ? `Last ${metrics.sampleSize} checks` : 'No completed checks yet';
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Status
-        </h3>
-        <div className="mt-1 flex items-center">
-          <StatusBadge status={status} />
-        </div>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Last Check
-        </h3>
-        <p className="mt-1 text-sm text-gray-900">
-          {lastCheck ? formatDateTime(lastCheck) : 'N/A'}
-        </p>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Last Successful Check
-        </h3>
-        <p className="mt-1 text-sm text-gray-900">
-          {lastSuccessfulCheck ? formatDateTime(lastSuccessfulCheck) : 'N/A'}
-        </p>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Check Duration
-        </h3>
-        <p className="mt-1 text-sm text-gray-900">
-          {lastCheckDurationMs !== null ? `${lastCheckDurationMs} ms` : 'N/A'}
-        </p>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Total Checks
-        </h3>
-        <p className="mt-1 text-sm text-gray-900">{totalChecks}</p>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Successful Checks
-        </h3>
-        <p className="mt-1 text-sm text-gray-900">{successfulChecks}</p>
-      </div>
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <Stat
+        label="Uptime"
+        value={metrics.uptimePercentage === null ? '—' : `${metrics.uptimePercentage}%`}
+        hint={sample}
+      />
+      <Stat label="Avg. response" value={formatResponseTime(metrics.averageResponseTime)} hint={sample} />
+      <Stat label="Latest response" value={formatResponseTime(metrics.currentResponseTime)} />
+      <Stat label="Successful checks" value={`${availability.successfulChecks} / ${availability.totalChecks}`} />
+      <Stat label="Failed checks" value={String(availability.failedChecks)} />
+      <Stat
+        label="Last success"
+        value={availability.lastSuccessfulCheck ? formatDateTime(availability.lastSuccessfulCheck) : '—'}
+      />
     </div>
   );
 };

@@ -1,217 +1,169 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { usePlatforms } from '../';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Plus, RefreshCw, Server } from 'lucide-react';
+import { usePlatforms } from '../hooks/usePlatforms';
 import { platformService } from '../services/platformService';
-import { Platform } from '../types/platform.types';
+import type { Platform, PlatformStatus } from '../types/platform.types';
 import { PlatformTable } from '../components/PlatformTable';
 import { PlatformFilter } from '../components/PlatformFilter';
-import { PlatformSearch } from '../components/PlatformSearch';
+import { useDebouncedValue } from '../../../hooks/useApiData';
+import { useOrganization } from '../../../contexts/OrganizationContext';
+import { canEdit } from '../../client/services/organizationsService';
+import { getUserMessage } from '../../../services/apiClient';
+import { EmptyState, ErrorState, InlineAlert, LoadingState, PageHeader } from '../../../components/ui/Feedback';
+import { buttonClasses, cardClass } from '../../../components/ui/styles';
+import { Pagination, SearchInput } from '../../../components/ui/Pagination';
+import { useAllClients } from '../../client/hooks/useClients';
 
-/**
- * Platform listing page.
- * Displays platforms with search, filtering, assignment, and pagination.
- * Matches the client list page design.
- */
+const PAGE_SIZE = 10;
+
 export const PlatformListPage = () => {
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [status, setStatus] = useState<'all' | Platform['status']>('all');
-  const [clientId, setClientId] = useState<string | null | 'all'>('all');
-  const [page] = useState(1);
-  const [limit] = useState(10);
+  const { role } = useOrganization();
+  const editable = canEdit(role);
+  const { clients, loading: projectsLoading, error: projectsError } = useAllClients();
 
-  const {
-    platforms,
-    total,
-    loading,
-    refreshing,
-    error,
-    updateFilters,
-    refetch,
-  } = usePlatforms({
-    search: searchQuery.trim() || undefined,
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<PlatformStatus | 'all'>('all');
+  const [clientId, setClientId] = useState<string | 'all'>('all');
+  const [page, setPage] = useState(1);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const debouncedSearch = useDebouncedValue(search);
+
+  useEffect(() => setPage(1), [debouncedSearch, status, clientId]);
+
+  const { platforms, total, loading, refreshing, error, reload } = usePlatforms({
+    search: debouncedSearch || undefined,
     status: status === 'all' ? undefined : status,
     clientId: clientId === 'all' ? undefined : clientId,
     page,
-    limit,
+    limit: PAGE_SIZE,
   });
 
-  // Debounce search so it doesn't refetch on every keystroke
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      updateFilters({ search: searchQuery });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery, updateFilters]);
+  const hasFilters = Boolean(debouncedSearch) || status !== 'all' || clientId !== 'all';
 
-  const totalPages = Math.ceil(total / (limit ?? 10));
+  const runAction = async (platform: Platform, action: () => Promise<unknown>, success: string, failure: string) => {
+    setBusyId(platform.id);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await action();
+      setActionSuccess(success);
+      await reload();
+    } catch (err) {
+      setActionError(getUserMessage(err, failure));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = (platform: Platform) => {
+    if (!window.confirm(`Delete "${platform.name}"? Its check history will be removed too. This can't be undone.`)) return;
+    void runAction(
+      platform,
+      () => platformService.deletePlatform(platform.id),
+      `"${platform.name}" was deleted.`,
+      `We couldn't delete "${platform.name}". Please try again.`,
+    );
+  };
+
+  const handleTogglePause = (platform: Platform) =>
+    void runAction(
+      platform,
+      () => (platform.isActive ? platformService.pausePlatform(platform.id) : platformService.resumePlatform(platform.id)),
+      platform.isActive ? `Monitoring paused for "${platform.name}".` : `Monitoring resumed for "${platform.name}".`,
+      platform.isActive ? `We couldn't pause "${platform.name}".` : `We couldn't resume "${platform.name}".`,
+    );
 
   return (
-    <div className="py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            <p className="mt-1 text-gray-500">Manage your monitored platforms.</p>
-          </div>
-          <button
-            onClick={() => navigate('/platforms/add')}
-            className="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm transition-colors"
-          >
-            Add Platform
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Total Platforms
-            </p>
-            <p className="text-2xl font-semibold text-gray-900">{total}</p>
-          </div>
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Online
-            </p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {platforms.filter((p) => p.status === 'online').length}
-            </p>
-          </div>
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Offline
-            </p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {platforms.filter((p) => p.status === 'offline').length}
-            </p>
-          </div>
-          <div className="bg-white shadow rounded-lg border border-gray-200 p-4">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-              Degraded
-            </p>
-            <p className="text-2xl font-semibold text-gray-900">
-              {platforms.filter((p) => p.status === 'degraded').length}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white shadow rounded-lg border border-gray-200 p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <div className="w-full sm:w-96">
-              <PlatformSearch
-                value={searchQuery}
-                onChange={(val) => setSearchQuery(val)}
-              />
-            </div>
-            <div>
-              <PlatformFilter
-                status={status}
-                clientId={clientId}
-                onChange={(filters) => {
-                  setStatus(filters.status ?? 'all');
-                  setClientId(filters.clientId ?? 'all');
-                  setSearchQuery('');
-                }}
-              />
-            </div>
-          </div>
-
-          {refreshing && (
-            <div className="flex justify-center py-4">
-              <p className="text-sm text-gray-500">Searching...</p>
-            </div>
-          )}
-
-          {loading && (
-            <div className="flex justify-center py-8">
-              <p className="text-sm text-gray-500">Loading platforms...</p>
-            </div>
-          )}
-
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
-              <h3 className="text-red-800 font-medium text-sm">Error loading platforms</h3>
-              <p className="mt-1 text-red-600 text-sm">{error.message}</p>
-              <button
-                onClick={() => updateFilters({})}
-                className="mt-2 text-sm text-indigo-600 hover:text-indigo-500"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {!loading && !error && platforms.length === 0 && (
-            <div className="bg-gray-50 border border-gray-200 rounded-lg p-8 text-center">
-              <p className="text-gray-500 text-sm">
-                {searchQuery || status !== 'all' || clientId !== 'all' || page > 1
-                  ? 'No platforms match your current filters.'
-                  : 'No platforms found.'}
-              </p>
-            </div>
-          )}
-
-          {!loading && !error && platforms.length > 0 && (
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+        <PageHeader
+          title="Monitor"
+          description="Create and manage URL, DNS and TCP monitors for your projects."
+          actions={
             <>
-              <PlatformTable
-                platforms={platforms}
-                onEdit={(id) => {
-                  updateFilters({ page: 1, limit });
-                  window.location.href = `/platforms/edit/${id}`;
-                }}
-                onDelete={async (id) => {
-                  if (confirm('Are you sure you want to delete this platform?')) {
-                    await platformService.deletePlatform(id);
-                    refetch();
-                  }
-                }}
-                onAssignClient={async (id) => {
-                  const clientId = prompt('Enter client ID to assign:');
-                  if (clientId) {
-                    await platformService.assignClient(id, clientId || null);
-                    refetch();
-                  }
-                }}
-                onView={(id) => {
-                  updateFilters({ page: 1, limit });
-                  window.location.href = `/platforms/${id}`;
-                }}
-              />
-
-              {totalPages > 1 && (
-                <div className="mt-6 flex items-center justify-between">
-                  <p className="text-sm text-gray-700">
-                    Page {page} of {totalPages}
-                  </p>
-                  <div className="flex -space-x-px">
-                    <button
-                      onClick={() =>
-                        updateFilters({ page: Math.max(1, page - 1) })
-                      }
-                      disabled={page <= 1}
-                      className={page <= 1
-                        ? 'px-3 py-2 ml-1 text-sm font-medium bg-gray-100 text-gray-500 cursor-not-allowed'
-                        : 'px-3 py-2 ml-1 text-sm font-medium bg-white text-indigo-600 border border-gray-300 rounded-l-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500'
-                      }
-                    >
-                      Previous
-                    </button>
-                    <button
-                      onClick={() =>
-                        updateFilters({ page: Math.min(totalPages, page + 1) })
-                      }
-                      disabled={page >= totalPages}
-                      className={page >= totalPages
-                        ? 'px-3 py-2 mr-1 text-sm font-medium bg-gray-100 text-gray-500 cursor-not-allowed'
-                        : 'px-3 py-2 mr-1 text-sm font-medium bg-white text-indigo-600 border border-gray-300 rounded-r-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500'
-                      }
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
+                <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+                Refresh
+              </button>
+              {editable && (
+                <Link to={clients.length === 0 && !projectsLoading && !projectsError ? '/projects/add' : '/monitor/add'} className={buttonClasses.primary}>
+                  <Plus size={16} />
+                  {clients.length === 0 && !projectsLoading && !projectsError ? 'Create project first' : 'Add monitor'}
+                </Link>
               )}
             </>
-          )}
+          }
+        />
+
+        <div className={`${cardClass} p-4 sm:p-6`}>
+          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="w-full lg:max-w-sm">
+            <SearchInput value={search} onChange={setSearch} placeholder="Search monitors" label="Search monitors" />
+            </div>
+            <PlatformFilter status={status} clientId={clientId} onStatusChange={setStatus} onClientChange={setClientId} />
+          </div>
+
+          <div className="space-y-3">
+            {actionError && <InlineAlert tone="error" onDismiss={() => setActionError(null)}>{actionError}</InlineAlert>}
+            {actionSuccess && <InlineAlert tone="success" onDismiss={() => setActionSuccess(null)}>{actionSuccess}</InlineAlert>}
+          </div>
+
+          <div className="mt-3">
+            {loading ? (
+              <LoadingState label="Loading monitors…" />
+            ) : error ? (
+              <ErrorState title="Monitors couldn't be loaded" message={error} onRetry={() => void reload()} />
+            ) : platforms.length === 0 ? (
+              hasFilters ? (
+                <EmptyState
+                  title="No monitors match your filters"
+                  action={
+                    <button
+                      type="button"
+                      className={buttonClasses.secondary}
+                      onClick={() => {
+                        setSearch('');
+                        setStatus('all');
+                        setClientId('all');
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={<Server size={26} />}
+                  title="No monitors yet"
+                  message={projectsLoading ? 'Loading projects…' : projectsError ? 'Projects could not be loaded. Try again before creating a monitor.' : clients.length === 0 ? 'Create a project before setting up monitoring.' : 'Add a URL, DNS or TCP monitor to start checking your project.'}
+                  action={
+                    editable ? (
+                      clients.length === 0 && !projectsLoading && !projectsError ? <Link to="/projects/add" className={buttonClasses.primary}>Create project first</Link> : <Link to="/monitor/add" className={buttonClasses.primary}>
+                        <Plus size={16} />
+                        Create monitor
+                      </Link>
+                    ) : undefined
+                  }
+                />
+              )
+            ) : (
+              <>
+                <PlatformTable
+                  platforms={platforms}
+                  busyId={busyId}
+                  canEdit={editable}
+                  onEdit={(id) => navigate(`/monitor/edit/${id}`)}
+                  onDelete={handleDelete}
+                  onTogglePause={handleTogglePause}
+                />
+                <Pagination page={page} total={total} limit={PAGE_SIZE} onPageChange={setPage} itemLabel="monitors" />
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

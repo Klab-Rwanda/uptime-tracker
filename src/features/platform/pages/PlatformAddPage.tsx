@@ -1,45 +1,32 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { platformService, usePlatforms } from '../';
-import { PlatformFormData } from '../types/platform.types';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { platformService } from '../services/platformService';
 import { PlatformForm } from '../components/PlatformForm';
+import { InlineAlert, PageHeader } from '../../../components/ui/Feedback';
+import { cardClass } from '../../../components/ui/styles';
 
-/**
- * Add platform page.
- * Renders the platform form in create mode.
- */
 export const PlatformAddPage = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
-  const { refetch } = usePlatforms();
-
-  const handleSubmit = async (data: PlatformFormData) => {
-    setLoading(true);
-    try {
-      await platformService.createPlatform(data);
-      refetch();
-      navigate('/platforms');
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to create platform');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [searchParams] = useSearchParams();
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Add Platform</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Enter the details of the new platform to monitor.
-        </p>
-      </div>
-      <div className="bg-white shadow rounded-lg border border-gray-200 p-6">
-        <PlatformForm
-          onSubmit={handleSubmit}
-          onCancel={() => navigate(-1)}
-          loading={loading}
-        />
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl">
+        <PageHeader title="Create monitor" description="Choose a project and target. Monitoring starts after you save." />
+        <div className={`${cardClass} p-6`}>
+          <div className="mb-5">
+            <InlineAlert tone="info">The API does not expose a project URL yet. Enter the monitor target below.</InlineAlert>
+          </div>
+          <PlatformForm
+            initialData={{ clientId: searchParams.get('projectId') }}
+            requireProject
+            submitLabel="Start monitoring"
+            onSubmit={async (data) => {
+              const created = await platformService.createPlatform(data);
+              navigate(`/monitor/${created.id}`);
+            }}
+            onCancel={() => navigate('/monitor')}
+          />
+        </div>
       </div>
     </div>
   );

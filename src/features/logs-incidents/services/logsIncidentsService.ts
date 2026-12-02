@@ -1,247 +1,199 @@
+import { requireOrganizationId } from '../../../services/organizationStore';
 import {
-  Log,
-  LogFilters,
-  LogListResponse,
+  incidentsApi,
+  monitorsApi,
+  paginate,
+  type ApiHeartbeat,
+  type ApiIncident,
+  type ApiIncidentDetail,
+  type ApiMonitor,
+} from '../../../services/monitoringApi';
+import type {
   Incident,
+  IncidentDetail,
   IncidentFilters,
   IncidentListResponse,
-  IncidentFormData,
+  IncidentStatus,
+  Log,
+  LogFilters,
+  LogLevel,
+  LogListResponse,
 } from '../types/logsIncidents.types';
-import { computeDuration } from '../utils/logsIncidents.utils';
 
-const LOGS_STORAGE_KEY = 'uptime_logs';
-const INCIDENTS_STORAGE_KEY = 'uptime_incidents';
+/** Most monitors to sample when building the organization-wide log feed. */
+const MAX_MONITORS_IN_FEED = 25;
+const CHECKS_PER_MONITOR = 50;
 
-/**
- * No seed data is provided here on purpose.
- * Incident and log records are not invented; the service operates on
- * whatever is persisted in localStorage (empty by default).
- */
-const initialLogs: Log[] = [];
-const initialIncidents: Incident[] = [];
+const startOfDay = (date: string) => new Date(`${date}T00:00:00`).toISOString();
+const endOfDay = (date: string) => new Date(`${date}T23:59:59.999`).toISOString();
 
-const loadLogs = (): Log[] => {
-  if (typeof window === 'undefined') return initialLogs;
-  const stored = localStorage.getItem(LOGS_STORAGE_KEY);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return initialLogs;
-    }
-  }
-  localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(initialLogs));
-  return initialLogs;
-};
-
-const loadIncidents = (): Incident[] => {
-  if (typeof window === 'undefined') return initialIncidents;
-  const stored = localStorage.getItem(INCIDENTS_STORAGE_KEY);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return initialIncidents;
-    }
-  }
-  localStorage.setItem(INCIDENTS_STORAGE_KEY, JSON.stringify(initialIncidents));
-  return initialIncidents;
-};
-
-const saveIncidents = (incidents: Incident[]) => {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(INCIDENTS_STORAGE_KEY, JSON.stringify(incidents));
-};
-
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const matchesDateRange = (
-  value: string,
-  startDate?: string | null,
-  endDate?: string | null,
-): boolean => {
-  if (!startDate && !endDate) return true;
-  const ts = new Date(value).getTime();
-  if (isNaN(ts)) return false;
-  if (startDate && ts < new Date(startDate).getTime()) return false;
-  if (endDate && ts > new Date(endDate).getTime()) return false;
+const inDateRange = (iso: string, startDate?: string, endDate?: string) => {
+  const t = new Date(iso).getTime();
+  if (startDate && t < new Date(startOfDay(startDate)).getTime()) return false;
+  if (endDate && t > new Date(endOfDay(endDate)).getTime()) return false;
   return true;
 };
 
-/**
- * Logs API service (mocked with localStorage).
- * Replace with real HTTP calls when a backend is available.
- */
+const monitorNames = (monitors: ApiMonitor[]) => new Map(monitors.map((m) => [m.id, m.name]));
+
+/* --------------------------------- Logs --------------------------------- */
+
+const levelFor = (status: string): LogLevel => (status === 'down' ? 'ERROR' : status === 'up' ? 'INFO' : 'WARNING');
+
+const defaultMessage = (hb: ApiHeartbeat) => {
+  if (hb.status === 'up') {
+    return hb.response_time_ms !== null ? `Responded in ${hb.response_time_ms} ms` : 'Responded successfully';
+  }
+  if (hb.status === 'down') return 'Check failed';
+  return 'Waiting for result';
+};
+
+const toLog = (hb: ApiHeartbeat, names: Map<string, string>): Log => ({
+  id: hb.id,
+  timestamp: hb.checked_at,
+  platformId: hb.monitor_id,
+  platformName: names.get(hb.monitor_id) ?? null,
+  level: levelFor(hb.status),
+  result: hb.status === 'up' || hb.status === 'down' ? hb.status : 'pending',
+  message: hb.message?.trim() || defaultMessage(hb),
+  responseTime: hb.response_time_ms,
+});
+
+const fetchChecks = async (
+  monitorIds: string[],
+  params: { since?: string; until?: string; status?: string; limit: number },
+) => {
+  const results = await Promise.allSettled(monitorIds.map((id) => monitorsApi.heartbeats(id, params)));
+  const failures = results.filter((r) => r.status === 'rejected');
+  if (failures.length === results.length && results.length > 0) {
+    throw (failures[0] as PromiseRejectedResult).reason;
+  }
+  return results.flatMap((r) => (r.status === 'fulfilled' ? r.value.data : []));
+};
+
+const STATUS_FOR_LEVEL: Record<LogLevel, string> = { INFO: 'up', ERROR: 'down', WARNING: 'pending' };
+
 export const logsService = {
-  getLogs: async (filters?: LogFilters): Promise<LogListResponse> => {
-    await delay(300);
-    let logs = loadLogs();
+  /**
+   * Recent check results across the organization (or one platform).
+   * Combines the latest checks from each platform, newest first.
+   */
+  getLogs: async (filters: LogFilters = {}): Promise<LogListResponse> => {
+    const organizationId = requireOrganizationId();
+    const monitors = await monitorsApi.list(organizationId);
+    const names = monitorNames(monitors);
 
-    if (filters?.search) {
-      const term = filters.search.toLowerCase();
-      logs = logs.filter(
-        (log) =>
-          log.message.toLowerCase().includes(term) ||
-          log.platformName?.toLowerCase().includes(term) ||
-          log.level.toLowerCase().includes(term),
-      );
-    }
+    const targets = filters.platformId
+      ? monitors.filter((m) => m.id === filters.platformId)
+      : monitors.slice(0, MAX_MONITORS_IN_FEED);
 
-    if (filters?.level && filters.level !== 'all') {
-      logs = logs.filter((log) => log.level === filters.level);
-    }
+    const checks = await fetchChecks(
+      targets.map((m) => m.id),
+      {
+        since: filters.startDate ? startOfDay(filters.startDate) : undefined,
+        until: filters.endDate ? endOfDay(filters.endDate) : undefined,
+        status: filters.level ? STATUS_FOR_LEVEL[filters.level] : undefined,
+        limit: filters.platformId ? 200 : CHECKS_PER_MONITOR,
+      },
+    );
 
-    if (filters?.platformId && filters.platformId !== 'all') {
-      logs = logs.filter((log) => log.platformId === filters.platformId);
-    }
+    const search = filters.search?.trim().toLowerCase();
+    const logs = checks
+      .map((hb) => toLog(hb, names))
+      .filter((log) => (search ? `${log.message} ${log.platformName ?? ''}`.toLowerCase().includes(search) : true))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-    if (filters?.startDate || filters?.endDate) {
-      logs = logs.filter((log) =>
-        matchesDateRange(log.timestamp, filters.startDate, filters.endDate),
-      );
-    }
-
-    const total = logs.length;
-    const page = filters?.page ?? 1;
-    const limit = filters?.limit ?? 10;
-    const start = (page - 1) * limit;
-    const paginated = logs.slice(start, start + limit);
-
-    return { data: paginated, total, page, limit };
+    return paginate(logs, filters.page, filters.limit);
   },
 
-  getLogById: async (id: string): Promise<Log> => {
-    await delay(200);
-    const logs = loadLogs();
-    const log = logs.find((l) => l.id === id);
-    if (!log) {
-      throw new Error(`Log with id ${id} not found`);
-    }
-    return log;
+  /** Checks for one platform within a time window (used on incident pages). */
+  getLogsForPlatform: async (platformId: string, since?: string, until?: string, platformName?: string | null) => {
+    const response = await monitorsApi.heartbeats(platformId, { since, until, limit: 50 });
+    const names = new Map(platformName ? [[platformId, platformName]] : []);
+    return response.data
+      .map((hb) => toLog(hb, names))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   },
 };
 
-/**
- * Incidents API service (mocked with localStorage).
- * Replace with real HTTP calls when a backend is available.
- */
+/* ------------------------------- Incidents ------------------------------ */
+
+const normalizeStatus = (status: string): IncidentStatus =>
+  status === 'resolved' ? 'resolved' : status === 'acknowledged' ? 'acknowledged' : 'open';
+
+export const toIncident = (incident: ApiIncident, names: Map<string, string> = new Map()): Incident => {
+  const start = new Date(incident.started_at).getTime();
+  const end = incident.resolved_at ? new Date(incident.resolved_at).getTime() : Date.now();
+  return {
+    id: incident.id,
+    title: incident.title,
+    cause: incident.cause,
+    platformId: incident.monitor_id,
+    platformName: names.get(incident.monitor_id) ?? null,
+    status: normalizeStatus(incident.status),
+    startTime: incident.started_at,
+    acknowledgedTime: incident.acknowledged_at,
+    recoveryTime: incident.resolved_at,
+    duration: Number.isNaN(start) ? 0 : Math.max(0, Math.round((end - start) / 1000)),
+    createdAt: incident.created_at,
+    updatedAt: incident.updated_at,
+  };
+};
+
+const toIncidentDetail = (incident: ApiIncidentDetail, name: string | null): IncidentDetail => ({
+  ...toIncident(incident, new Map(name ? [[incident.monitor_id, name]] : [])),
+  timeline: [...(incident.timeline ?? [])]
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    .map((event) => ({ id: event.id, type: event.type, message: event.message, createdAt: event.created_at })),
+});
+
+/** Every incident in the organization, newest first, with platform names. */
+export const listAllIncidents = async (filters: { status?: IncidentStatus; platformId?: string } = {}) => {
+  const organizationId = requireOrganizationId();
+  const [incidents, monitors] = await Promise.all([
+    incidentsApi.list(organizationId, { status: filters.status, monitor_id: filters.platformId, limit: 100 }),
+    monitorsApi.list(organizationId).catch(() => [] as ApiMonitor[]),
+  ]);
+  const names = monitorNames(monitors);
+  return incidents
+    .map((i) => toIncident(i, names))
+    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+};
+
+const lookupPlatformName = async (monitorId: string) => {
+  try {
+    return (await monitorsApi.get(monitorId)).name;
+  } catch {
+    return null;
+  }
+};
+
 export const incidentsService = {
-  getIncidents: async (filters?: IncidentFilters): Promise<IncidentListResponse> => {
-    await delay(300);
-    let incidents = loadIncidents();
-
-    if (filters?.search) {
-      const term = filters.search.toLowerCase();
-      incidents = incidents.filter(
-        (incident) =>
-          incident.title.toLowerCase().includes(term) ||
-          incident.description.toLowerCase().includes(term) ||
-          incident.platformName?.toLowerCase().includes(term),
+  getIncidents: async (filters: IncidentFilters = {}): Promise<IncidentListResponse> => {
+    const all = await listAllIncidents({ status: filters.status, platformId: filters.platformId });
+    const search = filters.search?.trim().toLowerCase();
+    const filtered = all
+      .filter((i) => inDateRange(i.startTime, filters.startDate, filters.endDate))
+      .filter((i) =>
+        search ? `${i.title} ${i.cause ?? ''} ${i.platformName ?? ''}`.toLowerCase().includes(search) : true,
       );
-    }
-
-    if (filters?.status && filters.status !== 'all') {
-      incidents = incidents.filter((i) => i.status === filters.status);
-    }
-
-    if (filters?.severity && filters.severity !== 'all') {
-      incidents = incidents.filter((i) => i.severity === filters.severity);
-    }
-
-    if (filters?.platformId && filters.platformId !== 'all') {
-      incidents = incidents.filter((i) => i.platformId === filters.platformId);
-    }
-
-    if (filters?.startDate || filters?.endDate) {
-      incidents = incidents.filter((i) =>
-        matchesDateRange(i.startTime, filters.startDate, filters.endDate),
-      );
-    }
-
-    const total = incidents.length;
-    const page = filters?.page ?? 1;
-    const limit = filters?.limit ?? 10;
-    const start = (page - 1) * limit;
-    const paginated = incidents.slice(start, start + limit);
-
-    return { data: paginated, total, page, limit };
+    return paginate(filtered, filters.page, filters.limit);
   },
 
-  getIncidentById: async (id: string): Promise<Incident> => {
-    await delay(200);
-    const incidents = loadIncidents();
-    const incident = incidents.find((i) => i.id === id);
-    if (!incident) {
-      throw new Error(`Incident with id ${id} not found`);
-    }
-    return incident;
+  getIncidentById: async (id: string): Promise<IncidentDetail> => {
+    const incident = await incidentsApi.get(id);
+    return toIncidentDetail(incident, await lookupPlatformName(incident.monitor_id));
   },
 
-  createIncident: async (data: IncidentFormData): Promise<Incident> => {
-    await delay(400);
-    const incidents = loadIncidents();
-    const now = new Date().toISOString();
-    const newIncident: Incident = {
-      id: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2),
-      ...data,
-      startTime: now,
-      createdAt: now,
-      updatedAt: now,
-    };
-    saveIncidents([...incidents, newIncident]);
-    return newIncident;
+  acknowledgeIncident: async (id: string) => {
+    await incidentsApi.acknowledge(id);
   },
 
-  updateIncident: async (
-    id: string,
-    data: Partial<IncidentFormData>,
-  ): Promise<Incident> => {
-    await delay(400);
-    const incidents = loadIncidents();
-    const index = incidents.findIndex((i) => i.id === id);
-    if (index === -1) {
-      throw new Error(`Incident with id ${id} not found`);
-    }
-    const updatedIncident: Incident = {
-      ...incidents[index],
-      ...data,
-      updatedAt: new Date().toISOString(),
-    };
-    incidents[index] = updatedIncident;
-    saveIncidents(incidents);
-    return updatedIncident;
+  resolveIncident: async (id: string) => {
+    await incidentsApi.resolve(id);
   },
 
-  resolveIncident: async (id: string): Promise<Incident> => {
-    await delay(300);
-    const incidents = loadIncidents();
-    const index = incidents.findIndex((i) => i.id === id);
-    if (index === -1) {
-      throw new Error(`Incident with id ${id} not found`);
-    }
-    const incident = incidents[index];
-    const recoveryTime = new Date().toISOString();
-    const duration = computeDuration(incident.startTime, recoveryTime);
-    const updatedIncident: Incident = {
-      ...incident,
-      status: 'resolved',
-      recoveryTime,
-      duration,
-      updatedAt: recoveryTime,
-    };
-    incidents[index] = updatedIncident;
-    saveIncidents(incidents);
-    return updatedIncident;
-  },
-
-  deleteIncident: async (id: string): Promise<void> => {
-    await delay(300);
-    const incidents = loadIncidents();
-    const filtered = incidents.filter((i) => i.id !== id);
-    if (filtered.length === incidents.length) {
-      throw new Error(`Incident with id ${id} not found`);
-    }
-    saveIncidents(filtered);
+  addNote: async (id: string, note: string) => {
+    await incidentsApi.addNote(id, note.trim());
   },
 };
-

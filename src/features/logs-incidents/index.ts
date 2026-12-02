@@ -3,10 +3,9 @@ export type {
   LogListResponse,
   LogLevel,
   Incident,
+  IncidentDetail,
   IncidentListResponse,
   IncidentStatus,
-  IncidentSeverity,
-  IncidentFormData,
 } from './types/logsIncidents.types';
 export { logsService, incidentsService } from './services/logsIncidentsService';
 export { useLogs } from './hooks/useLogs';
@@ -15,15 +14,10 @@ export { useIncident } from './hooks/useIncident';
 export {
   LogTable,
   LogFilters,
-  LogSearch,
   LogSeverityBadge,
   IncidentTable,
   IncidentFilters,
   IncidentStatusBadge,
 } from './components';
-export {
-  LogsListPage,
-  IncidentsListPage,
-  IncidentDetailsPage,
-} from './pages';
+export { LogsListPage, IncidentsListPage, IncidentDetailsPage } from './pages';
 export { logsIncidentsRoutes } from './logsIncidentsRouter';

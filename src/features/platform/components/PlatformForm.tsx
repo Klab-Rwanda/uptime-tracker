@@ -1,184 +1,233 @@
-import { useState } from 'react';
-import { PlatformFormData } from '../types/platform.types';
-import { validatePlatformForm } from '../utils/platform.utils';
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import type { PlatformFormData } from '../types/platform.types';
+import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS, validatePlatformForm } from '../utils/platform.utils';
 import { ClientSelect } from './ClientSelect';
+import { useChannels } from '../../notifications/hooks/useChannels';
+import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
+import { InlineAlert } from '../../../components/ui/Feedback';
+import { buttonClasses, inputClass } from '../../../components/ui/styles';
+import { selectClass } from '../../../components/ui/Pagination';
 
 interface PlatformFormProps {
-  initialData?: PlatformFormData;
-  onSubmit: (data: PlatformFormData) => void;
+  initialData?: Partial<PlatformFormData>;
+  submitLabel?: string;
+  onSubmit: (data: PlatformFormData) => Promise<void>;
   onCancel: () => void;
-  loading?: boolean;
+  requireProject?: boolean;
 }
 
-export const PlatformForm = ({ initialData, onSubmit, onCancel, loading }: PlatformFormProps) => {
+const API_FIELD_MAP = {
+  name: 'name',
+  target: 'url',
+  interval_seconds: 'monitoringInterval',
+  timeout_seconds: 'timeoutSeconds',
+  project_id: 'clientId',
+};
+
+const withCurrent = (options: { value: number; label: string }[], current: number, unit: string) =>
+  options.some((o) => o.value === current) ? options : [...options, { value: current, label: `${current} ${unit}` }];
+
+export const PlatformForm = ({ initialData, submitLabel = 'Save monitor', onSubmit, onCancel, requireProject = false }: PlatformFormProps) => {
   const [formData, setFormData] = useState<PlatformFormData>({
     name: initialData?.name ?? '',
     url: initialData?.url ?? '',
-    description: initialData?.description ?? '',
-    status: initialData?.status ?? 'unknown',
+    type: initialData?.type ?? 'http',
+    tcpPort: initialData?.tcpPort ?? 443,
     clientId: initialData?.clientId ?? null,
     monitoringInterval: initialData?.monitoringInterval ?? 60,
+    timeoutSeconds: initialData?.timeoutSeconds ?? 10,
+    notificationChannelIds: initialData?.notificationChannelIds ?? [],
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const { channels, loading: channelsLoading } = useChannels();
 
-  const handleChange = (
-    field: keyof PlatformFormData,
-    value: string | number | null,
-  ) => {
+  const update = <K extends keyof PlatformFormData>(field: K, value: PlatformFormData[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const toggleChannel = (id: string) =>
+    update(
+      'notificationChannelIds',
+      formData.notificationChannelIds.includes(id)
+        ? formData.notificationChannelIds.filter((c) => c !== id)
+        : [...formData.notificationChannelIds, id],
+    );
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const { valid, errors: validationErrors } = validatePlatformForm(formData);
+    if (requireProject && !formData.clientId) validationErrors.project_id = 'Select a project for this monitor.';
+    setErrors(validationErrors);
+    if (!valid || (requireProject && !formData.clientId)) return;
+
+    setSaving(true);
+    try {
+      await onSubmit(formData);
+    } catch (err) {
+      const fieldErrors = getFieldErrors(err, API_FIELD_MAP);
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors(fieldErrors);
+        setFormError('Please fix the highlighted fields.');
+      } else {
+        setFormError(getUserMessage(err, 'We could not save this platform. Please try again.'));
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const { valid, errors: validationErrors } = validatePlatformForm(formData);
-    setErrors(validationErrors);
-    if (valid) {
-      onSubmit(formData);
-    }
-  };
+  const fieldClass = (field: string) =>
+    `${inputClass} ${errors[field] ? 'border-red-300 focus:border-red-500 focus:ring-red-100' : ''}`;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {formError && <InlineAlert tone="error">{formError}</InlineAlert>}
+
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div>
-          <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+          <label htmlFor="platform-name" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
             Name
           </label>
           <input
-            id="name"
-            name="name"
+            id="platform-name"
             type="text"
-            autoComplete="name"
             value={formData.name}
-            onChange={(e) => handleChange('name', e.target.value)}
-            className={`mt-1 block w-full pl-3 pr-3 py-2 border leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm rounded-md ${
-              errors.name
-                ? 'border-red-300 focus:ring-red-500 focus:border-red-500'
-                : 'border-gray-300'
-            }`}
-            placeholder="API Gateway"
+            onChange={(e) => update('name', e.target.value)}
+            className={fieldClass('name')}
+            placeholder="Marketing website"
+            aria-invalid={!!errors.name}
           />
-          {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name}</p>}
+          {errors.name && <p className="mt-1.5 text-xs text-red-600">{errors.name}</p>}
         </div>
 
         <div>
-          <label htmlFor="url" className="block text-sm font-medium text-gray-700">
-            URL
-          </label>
-          <input
-            id="url"
-            name="url"
-            type="url"
-            autoComplete="url"
-            value={formData.url}
-            onChange={(e) => handleChange('url', e.target.value)}
-            className={`mt-1 block w-full pl-3 pr-3 py-2 border leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm rounded-md ${
-              errors.url
-                ? 'border-red-300 focus:ring-red-500 focus:border-red-500'
-                : 'border-gray-300'
-            }`}
-            placeholder="https://api.example.com"
-          />
-          {errors.url && <p className="mt-1 text-sm text-red-600">{errors.url}</p>}
-        </div>
-      </div>
-
-      <div>
-        <label htmlFor="description" className="block text-sm font-medium text-gray-700">
-          Description
-        </label>
-        <textarea
-          id="description"
-          name="description"
-          rows={3}
-          value={formData.description}
-          onChange={(e) => handleChange('description', e.target.value)}
-          className={`mt-1 block w-full pl-3 pr-3 py-2 border leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm rounded-md ${
-            errors.description
-              ? 'border-red-300 focus:ring-red-500 focus:border-red-500'
-              : 'border-gray-300'
-          }`}
-          placeholder="Main API gateway for the platform"
-        />
-        {errors.description && (
-          <p className="mt-1 text-sm text-red-600">{errors.description}</p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <label htmlFor="status" className="block text-sm font-medium text-gray-700">
-            Status
-          </label>
-          <select
-            id="status"
-            name="status"
-            value={formData.status}
-            onChange={(e) => handleChange('status', e.target.value)}
-            className="mt-1 block w-full pl-3 pr-3 py-2.5 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-          >
-            <option value="online">Online</option>
-            <option value="offline">Offline</option>
-            <option value="degraded">Degraded</option>
-            <option value="unknown">Unknown</option>
+          <label htmlFor="monitor-type" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Monitor type</label>
+          <select id="monitor-type" value={formData.type} disabled={Boolean(initialData?.type)} onChange={(e) => update('type', e.target.value as PlatformFormData['type'])} className={selectClass}>
+            <option value="http">URL (HTTP)</option><option value="https">URL (HTTPS)</option><option value="dns">DNS</option><option value="tcp">TCP</option>
           </select>
         </div>
+      </div>
 
+      <div className={formData.type === 'tcp' ? 'grid gap-6 sm:grid-cols-2' : ''}>
         <div>
-          <label htmlFor="monitoringInterval" className="block text-sm font-medium text-gray-700">
-            Monitoring Interval (seconds)
+          <label htmlFor="platform-url" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            {formData.type === 'http' || formData.type === 'https' ? 'Full address to check' : 'Hostname'}
           </label>
           <input
-            id="monitoringInterval"
-            name="monitoringInterval"
-            type="number"
-            min="1"
-            value={formData.monitoringInterval}
-            onChange={(e) => handleChange('monitoringInterval', Number(e.target.value))}
-            className={`mt-1 block w-full pl-3 pr-3 py-2.5 border leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-lg ${
-              errors.monitoringInterval
-                ? 'border-red-300 focus:ring-red-500 focus:border-red-500'
-                : 'border-gray-300'
-            }`}
-            placeholder="60"
+            id="platform-url"
+            type={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
+            inputMode={formData.type === 'http' || formData.type === 'https' ? 'url' : 'text'}
+            value={formData.url}
+            onChange={(e) => update('url', e.target.value)}
+            className={fieldClass('url')}
+            placeholder={formData.type === 'http' ? 'http://example.com' : formData.type === 'https' ? 'https://example.com' : 'example.com'}
+            aria-invalid={!!errors.url}
           />
-          {errors.monitoringInterval && (
-            <p className="mt-1 text-sm text-red-600">
-              {errors.monitoringInterval}
-            </p>
-          )}
+          {errors.url && <p className="mt-1.5 text-xs text-red-600">{errors.url}</p>}
+        </div>
+        {formData.type === 'tcp' && <div>
+          <label htmlFor="tcp-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Port</label>
+          <input id="tcp-port" type="number" min="1" max="65535" value={formData.tcpPort ?? ''} onChange={(e) => update('tcpPort', Number(e.target.value))} className={fieldClass('tcpPort')} aria-invalid={!!errors.tcpPort} />
+          {errors.tcpPort && <p className="mt-1.5 text-xs text-red-600">{errors.tcpPort}</p>}
+        </div>}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div>
+          <label htmlFor="platform-interval" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Check frequency
+          </label>
+          <select
+            id="platform-interval"
+            value={formData.monitoringInterval}
+            onChange={(e) => update('monitoringInterval', Number(e.target.value))}
+            className={selectClass}
+          >
+            {withCurrent(INTERVAL_OPTIONS, formData.monitoringInterval, 'seconds').map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {errors.monitoringInterval && <p className="mt-1.5 text-xs text-red-600">{errors.monitoringInterval}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="platform-timeout" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Timeout
+          </label>
+          <select
+            id="platform-timeout"
+            value={formData.timeoutSeconds}
+            onChange={(e) => update('timeoutSeconds', Number(e.target.value))}
+            className={selectClass}
+          >
+            {withCurrent(TIMEOUT_OPTIONS, formData.timeoutSeconds, 'seconds').map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {errors.timeoutSeconds && <p className="mt-1.5 text-xs text-red-600">{errors.timeoutSeconds}</p>}
+        </div>
+
+        <div>
+          <ClientSelect id="platform-client" value={formData.clientId} onChange={(v) => update('clientId', v)} label="Project" required={requireProject} />
+          {errors.project_id && <p className="mt-1.5 text-xs text-red-600">{errors.project_id}</p>}
         </div>
       </div>
 
-      <div>
-        <ClientSelect
-          value={formData.clientId}
-          onChange={(val) => handleChange('clientId', val)}
-          label="Assign Client"
-        />
-      </div>
+      <fieldset>
+        <legend className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Send alerts to</legend>
+        {channelsLoading ? (
+          <p className="text-sm text-gray-500">Loading alert channels…</p>
+        ) : channels.length === 0 ? (
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            No alert channels yet.{' '}
+            <Link to="/notifications/preferences" className="font-medium text-indigo-600 hover:text-indigo-500">
+              Set one up
+            </Link>{' '}
+            to get emailed or messaged when this platform goes down.
+          </p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {channels.map((channel) => (
+              <label
+                key={channel.id}
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.notificationChannelIds.includes(channel.id)}
+                  onChange={() => toggleChannel(channel.id)}
+                  className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-gray-900 dark:text-white">{channel.name}</span>
+                  <span className="block truncate text-xs capitalize text-gray-500">{channel.type}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
 
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="inline-flex items-center justify-center px-5 py-2.5 border border-transparent shadow-sm text-sm font-medium rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 sm:text-sm transition-colors"
-        >
+      <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700">
+        <button type="button" onClick={onCancel} className={buttonClasses.secondary}>
           Cancel
         </button>
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex items-center justify-center px-5 py-2.5 border border-transparent shadow-sm text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm disabled:opacity-50 transition-colors"
-        >
-          {loading ? 'Saving...' : 'Save Platform'}
+        <button type="submit" disabled={saving} className={buttonClasses.primary}>
+          {saving ? 'Saving…' : submitLabel}
         </button>
       </div>
     </form>
