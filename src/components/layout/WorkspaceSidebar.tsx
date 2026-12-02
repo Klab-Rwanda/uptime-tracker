@@ -12,10 +12,12 @@ import {
   LogOut,
   Server,
   Settings as SettingsIcon,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSuperAdmin } from '../../contexts/SuperAdminContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { roleLabel } from '../../features/client/services/organizationsService';
 
@@ -44,8 +46,12 @@ const ADMIN_ITEMS: NavItem[] = [
   { label: 'Settings', path: '/settings', icon: SettingsIcon },
 ];
 
+/** Shown only when the backend confirms platform-wide access. */
+const SUPER_ADMIN_ITEMS: NavItem[] = [{ label: 'Super admin', path: '/admin', icon: ShieldCheck }];
+
 export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) => {
   const { user, signOut } = useAuth();
+  const { isSuperAdmin } = useSuperAdmin();
   const { organizations, organizationId, role, selectOrganization } = useOrganization();
 
   return (
@@ -105,6 +111,7 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean;
           {[
             { heading: null, items: NAV_ITEMS },
             { heading: 'Organization', items: ADMIN_ITEMS },
+            ...(isSuperAdmin ? [{ heading: 'Platform', items: SUPER_ADMIN_ITEMS }] : []),
           ].map(({ heading, items }) => (
             <div key={heading ?? 'main'} className={heading ? 'mt-4' : ''}>
               {heading && (
