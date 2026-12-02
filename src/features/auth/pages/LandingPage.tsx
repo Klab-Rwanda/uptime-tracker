@@ -8,7 +8,6 @@ import {
   CircleCheck,
   Globe2,
   LayoutDashboard,
-  Mail,
   Server,
   Settings,
   Users,
@@ -37,11 +36,11 @@ const ProductPreview = () => (
 
       <div className="flex min-h-[390px]">
         <aside className="hidden w-[58px] shrink-0 flex-col items-center border-r border-slate-800 py-4 sm:flex">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-500 text-slate-950">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-500 text-white">
             <Activity size={16} strokeWidth={2.5} />
           </span>
           <div className="mt-7 space-y-3 text-slate-600">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-800 text-slate-300"><LayoutDashboard size={15} /></span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-500/15 text-indigo-300"><LayoutDashboard size={15} /></span>
             <span className="flex h-8 w-8 items-center justify-center"><Server size={15} /></span>
             <span className="flex h-8 w-8 items-center justify-center"><Bell size={15} /></span>
             <span className="flex h-8 w-8 items-center justify-center"><Users size={15} /></span>
@@ -119,7 +118,7 @@ export const LandingPage = () => (
     <header className="border-b border-slate-200 bg-white">
       <nav aria-label="Main navigation" className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-2.5" aria-label="PulseMonitor home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-950 text-emerald-400">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-600 text-white">
             <Activity size={17} strokeWidth={2.5} />
           </span>
           <span className="text-[15px] font-bold tracking-tight">PulseMonitor</span>
@@ -127,14 +126,15 @@ export const LandingPage = () => (
 
         <div className="hidden items-center gap-7 md:flex">
           <a href="#platform" className="text-sm text-slate-600 hover:text-slate-950">Platform</a>
-          <a href="#workflow" className="text-sm text-slate-600 hover:text-slate-950">How it works</a>
-          <a href="https://uptime-tracker-api.onrender.com/docs" className="text-sm text-slate-600 hover:text-slate-950">API docs</a>
+          <a href="#tutorial" className="text-sm text-slate-600 hover:text-slate-950">How it works</a>
+          <a href="#pricing" className="text-sm text-slate-600 hover:text-slate-950">Pricing</a>
+          <a href="#tutorial" className="text-sm text-slate-600 hover:text-slate-950">Project tutorial</a>
         </div>
 
         <div className="flex items-center gap-2">
           <Link to="/login" className="px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-950">Sign in</Link>
-          <Link to="/signup" className="inline-flex items-center gap-2 rounded-md bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
-            Start monitoring <ArrowRight size={15} />
+          <Link to="/signup" className="inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
+            Sign up <ArrowRight size={15} />
           </Link>
         </div>
       </nav>
@@ -144,7 +144,7 @@ export const LandingPage = () => (
       <section className="overflow-hidden border-b border-slate-200 bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-16 sm:px-6 sm:py-20 lg:grid-cols-[0.78fr_1.22fr] lg:px-8 lg:py-24">
           <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-700">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Monitoring without the noise
             </div>
@@ -155,7 +155,7 @@ export const LandingPage = () => (
               Monitor websites and APIs from one place. See response times, uptime, and incidents without digging through separate tools.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link to="/signup" className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-950 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800">
+              <Link to="/signup" className="inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700">
                 Create a free account <ArrowRight size={16} />
               </Link>
               <a href="#platform" className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:border-slate-400">
@@ -163,9 +163,9 @@ export const LandingPage = () => (
               </a>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
-              <span className="flex items-center gap-1.5"><Check size={13} className="text-emerald-600" /> Free account</span>
-              <span className="flex items-center gap-1.5"><Check size={13} className="text-emerald-600" /> No credit card</span>
-              <span className="flex items-center gap-1.5"><Check size={13} className="text-emerald-600" /> Set up in minutes</span>
+              <span className="flex items-center gap-1.5"><Check size={13} className="text-indigo-600" /> Free account</span>
+              <span className="flex items-center gap-1.5"><Check size={13} className="text-indigo-600" /> No credit card</span>
+              <span className="flex items-center gap-1.5"><Check size={13} className="text-indigo-600" /> Set up in minutes</span>
             </div>
           </div>
           <ProductPreview />
@@ -176,7 +176,7 @@ export const LandingPage = () => (
         <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
           <div className="grid items-end gap-6 md:grid-cols-2">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">The essentials, together</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">The essentials, together</p>
               <h2 className="mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">One view of everything that keeps your service running.</h2>
             </div>
             <p className="max-w-lg text-base leading-7 text-slate-600 md:justify-self-end">PulseMonitor gives your team enough detail to investigate quickly, while keeping day-to-day status easy to understand.</p>
@@ -189,7 +189,7 @@ export const LandingPage = () => (
               { icon: CircleCheck, title: 'Track incidents in context', text: 'Keep acknowledgements, updates, resolution notes, and affected monitors connected to the same record.' },
             ].map(({ icon: Icon, title, text }, index) => (
               <article key={title} className="grid gap-5 py-7 md:grid-cols-[56px_0.8fr_1.2fr] md:items-center">
-                <span className="flex h-11 w-11 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700"><Icon size={19} /></span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-md border border-indigo-100 bg-indigo-50 text-indigo-600"><Icon size={19} /></span>
                 <h3 className="text-lg font-semibold text-slate-950"><span className="mr-3 text-xs font-medium text-slate-400">0{index + 1}</span>{title}</h3>
                 <p className="max-w-xl text-sm leading-6 text-slate-600 md:justify-self-end">{text}</p>
               </article>
@@ -198,56 +198,197 @@ export const LandingPage = () => (
         </div>
       </section>
 
-      <section id="workflow" className="scroll-mt-20 border-b border-slate-200 bg-white py-20 sm:py-24">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:px-8">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Set up once</p>
-            <h2 className="mt-4 max-w-md text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">From account to live monitor in a few minutes.</h2>
-            <p className="mt-5 max-w-md text-base leading-7 text-slate-600">Organize your workspace around real teams and services, then add a monitor for each endpoint you depend on.</p>
-            <Link to="/signup" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-slate-950">
-              Start your workspace <ArrowRight size={16} />
-            </Link>
+      <section aria-labelledby="teams-heading" className="border-b border-slate-200 bg-white py-20 sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">For the people behind the service</p>
+            <h2 id="teams-heading" className="mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">
+              Less time checking. More time building.
+            </h2>
+            <p className="mt-4 text-base leading-7 text-slate-600">
+              Keep your team focused on the work that matters, with a clear picture when something changes.
+            </p>
           </div>
 
-          <ol className="grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-3">
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
             {[
-              { icon: Mail, title: 'Create account', text: 'Register with your work email and verify it.' },
-              { icon: Users, title: 'Add your team', text: 'Create an organization and invite teammates.' },
-              { icon: Server, title: 'Add a monitor', text: 'Choose an endpoint, check type, and frequency.' },
-            ].map(({ icon: Icon, title, text }, index) => (
-              <li key={title} className="min-h-[210px] bg-white p-6">
-                <div className="flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-100 text-slate-700"><Icon size={17} /></span>
-                  <span className="text-xs font-semibold text-slate-400">0{index + 1}</span>
+              {
+                image: 'photo-1519389950473-47ba0277781c',
+                alt: 'A team working together around a table',
+                label: 'Shared visibility',
+                caption: 'Give everyone the same view of service health.',
+              },
+              {
+                image: 'photo-1558494949-ef010cbdcc31',
+                alt: 'Rows of servers in a data center',
+                label: 'Reliable infrastructure',
+                caption: 'Keep an eye on the services your work depends on.',
+              },
+              {
+                image: 'photo-1498050108023-c5249f4df085',
+                alt: 'Developer working at a laptop',
+                label: 'Time for the real work',
+                caption: 'Spend less of the day refreshing status pages.',
+              },
+            ].map(({ image, alt, label, caption }) => (
+              <article key={label} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <img
+                  src={`https://images.unsplash.com/${image}?auto=format&fit=crop&w=900&q=80`}
+                  alt={alt}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-52 w-full object-cover"
+                />
+                <div className="p-5">
+                  <h3 className="text-sm font-semibold text-slate-950">{label}</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-slate-600">{caption}</p>
                 </div>
-                <h3 className="mt-8 text-base font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
-              </li>
+              </article>
             ))}
-          </ol>
+          </div>
         </div>
       </section>
 
-      <section className="bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 px-5 py-12 sm:px-6 md:flex-row md:items-center lg:px-8">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Put your services in view.</h2>
-            <p className="mt-2 text-sm text-slate-400">Create a workspace and add your first monitor today.</p>
+      <article id="tutorial" className="scroll-mt-20 border-b border-slate-200 bg-[#f7f8fa] py-20 sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
+          <header className="max-w-3xl border-b border-slate-200 pb-8">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Project tutorial</p>
+            <h2 className="mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">
+              A practical guide to monitoring services with PulseMonitor
+            </h2>
+            <p className="mt-4 text-base leading-7 text-slate-600">
+              PulseMonitor brings your service checks, uptime information, and incident records into one workspace. Here is how to get started and use it day to day.
+            </p>
+          </header>
+
+          <div className="grid gap-8 border-b border-slate-200 py-8 md:grid-cols-3">
+            <section>
+              <h3 className="text-lg font-semibold text-slate-950">1. Create a workspace for your team</h3>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                Create an account, verify your email, and set up an organization. Projects help group related services, so the important monitors are easier to find as your workspace grows.
+              </p>
+            </section>
+            <section>
+              <h3 className="text-lg font-semibold text-slate-950">2. Add the services you want to watch</h3>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                Add a monitor for a website or API endpoint and choose the check details available in the workspace. The overview brings monitor status and recent service activity together.
+              </p>
+            </section>
+            <section>
+              <h3 className="text-lg font-semibold text-slate-950">3. Follow up when something changes</h3>
+              <p className="mt-2 text-sm leading-7 text-slate-600">
+                When a monitor needs attention, use the incident view to follow its status and updates. Logs and notifications help your team keep relevant operational context close by.
+              </p>
+            </section>
           </div>
-          <Link to="/signup" className="inline-flex items-center gap-2 rounded-md bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-300">
-            Create account <ArrowRight size={16} />
-          </Link>
+
+        </div>
+      </article>
+
+      <section id="pricing" className="scroll-mt-20 border-b border-slate-200 bg-white py-20 sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Pricing</p>
+            <h2 className="mt-4 text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">
+              Find the right fit for your team.
+            </h2>
+            <p className="mt-4 text-base leading-7 text-slate-600">
+              Plan details are still being finalized. Create an account to get started and talk with us about what your team needs.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                name: 'Starter',
+                audience: 'For an individual project',
+                description: 'Keep an eye on the endpoints you depend on day to day.',
+                features: ['Monitor websites and APIs', 'Review uptime and response times', 'Track service incidents'],
+              },
+              {
+                name: 'Team',
+                audience: 'For teams working together',
+                description: 'Give teammates shared context when service health changes.',
+                features: ['Organize services into projects', 'Share incident updates', 'Manage team access'],
+                featured: true,
+              },
+              {
+                name: 'Business',
+                audience: 'For multiple services and teams',
+                description: 'Bring service health and operational work into one workspace.',
+                features: ['Group work by organization', 'Review monitors and incidents together', 'Configure notifications'],
+              },
+            ].map(({ name, audience, description, features, featured }) => (
+              <article
+                key={name}
+                className={`flex flex-col rounded-lg border bg-white p-6 ${
+                  featured ? 'border-indigo-500 shadow-md shadow-indigo-950/5' : 'border-slate-200'
+                }`}
+              >
+                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">{audience}</p>
+                <h3 className="mt-3 text-xl font-semibold text-slate-950">{name}</h3>
+                <p className="mt-2 min-h-[48px] text-sm leading-6 text-slate-600">{description}</p>
+                <ul className="mt-6 flex-1 space-y-3 border-t border-slate-200 pt-5">
+                  {features.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2.5 text-sm text-slate-700">
+                      <Check size={16} className="mt-0.5 shrink-0 text-indigo-600" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to="/signup"
+                  className={`mt-7 inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold ${
+                    featured
+                      ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      : 'border border-slate-300 text-slate-800 hover:border-indigo-300 hover:text-indigo-700'
+                  }`}
+                >
+                  Get started <ArrowRight size={15} />
+                </Link>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
+
     </main>
 
-    <footer className="bg-white">
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-7 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <Link to="/" className="flex items-center gap-2 text-sm font-bold"><span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-950 text-emerald-400"><Activity size={15} /></span>PulseMonitor</Link>
-        <p className="text-xs text-slate-500">Service monitoring and incident visibility.</p>
-        <div className="flex items-center gap-5 text-xs font-semibold text-slate-600">
-          <Link to="/login" className="hover:text-slate-950">Sign in</Link>
-          <Link to="/signup" className="hover:text-slate-950">Create account</Link>
+    <footer className="border-t border-slate-200 bg-gray-100">
+      <div className="mx-auto max-w-7xl px-5 py-12 sm:px-6 lg:px-8">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+          <div>
+            <Link to="/" className="flex items-center gap-2 text-sm font-bold">
+              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-600 text-white"><Activity size={15} /></span>
+              PulseMonitor
+            </Link>
+            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-600">
+              Service monitoring and incident visibility for teams that want to know when things change.
+            </p>
+          </div>
+
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-900">Product</h2>
+            <ul className="mt-4 space-y-3 text-sm text-slate-600">
+              <li><a href="#platform" className="hover:text-indigo-600">Platform</a></li>
+              <li><a href="#tutorial" className="hover:text-indigo-600">How it works</a></li>
+              <li><a href="#pricing" className="hover:text-indigo-600">Pricing</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-900">Resources</h2>
+            <ul className="mt-4 space-y-3 text-sm text-slate-600">
+              <li><a href="#tutorial" className="hover:text-indigo-600">Project tutorial</a></li>
+              <li><a href="https://github.com/Klab-Rwanda/uptime-tracker" className="hover:text-indigo-600">Source code</a></li>
+              <li><a href="https://github.com/Klab-Rwanda/uptime-tracker/blob/main/README.md" className="hover:text-indigo-600">Project README</a></li>
+            </ul>
+          </div>
+
+        </div>
+
+        <div className="mt-10 border-t border-slate-200 pt-6 text-xs text-slate-500">
+          <p>© {new Date().getFullYear()} PulseMonitor. Service monitoring and incident visibility.</p>
         </div>
       </div>
     </footer>
