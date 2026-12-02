@@ -7,6 +7,8 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 
 const TITLES: Array<[RegExp, string]> = [
   [/^\/$/, 'Overview'],
+  [/^\/dashboard$/, 'Overview'],
+  [/^\/platforms(?:\/.*)?$/, 'Platforms'],
   [/^\/monitor\/add$/, 'Add monitor'],
   [/^\/monitor\/edit\/[^/]+$/, 'Edit monitor'],
   [/^\/monitor\/[^/]+$/, 'Monitor details'],

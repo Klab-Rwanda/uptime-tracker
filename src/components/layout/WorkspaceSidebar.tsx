@@ -23,7 +23,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Overview', path: '/', icon: LayoutDashboard, end: true },
+  { label: 'Overview', path: '/dashboard', icon: LayoutDashboard, end: true },
   { label: 'Monitor', path: '/monitor', icon: Server },
   { label: 'Projects', path: '/projects', icon: Briefcase },
   { label: 'Incidents', path: '/incidents', icon: AlertTriangle },

@@ -21,7 +21,7 @@ export const LoginPage = () => {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [isLoading, isAuthenticated, navigate]);
 
@@ -43,7 +43,7 @@ export const LoginPage = () => {
     }
     try {
       await login({ email: email.trim(), password });
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setSubmitError(getUserMessage(err, 'We could not sign you in. Please try again.'));
     }
