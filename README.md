@@ -94,25 +94,15 @@ automatically without a code change.
 ## License
 
 MIT
-# Admin dashboard
+## Super admin
 
-The admin workspace is available at `/admin/login`. It shares the app theme and
-uses real API authentication unless local test mode is explicitly enabled. Data
-is aggregated from organizations returned by `GET /v1/organizations` and is
-labelled as accessible organizations only.
+Platform super admins manage every organization and user at `/admin`. This is separate from the
+owner and administrator roles inside an organization.
 
-Use `VITE_API_URL=/api` in `.env` for the existing Vite proxy, or set it to the
-API origin (`https://uptime-tracker-api.onrender.com`) where browser CORS is
-configured. The API routes and response envelopes are defined in the service layer at
-`src/features/admin/adminService.ts`.
+- **Access is decided by the backend.** The app shows the section only when `GET /v1/admin/stats`
+  succeeds. Everyone else gets 404 from the `/v1/admin` endpoints and sees "Page not found".
+- **Sign-in** uses the normal `/login` page. There is no separate admin login.
+- **Super admins are created on the backend.** No screen or API call grants the role.
 
-Set `VITE_ADMIN_TEST_LOGIN=true` in a local `.env.local` to enable the local
-development-only login. It is disabled by default, cannot run in production,
-and has no API token. The admin API facade is in
-`src/features/admin/auth/adminAuthService.ts`; remove
-`src/features/admin/auth/adminTestAuth.local.ts` when backend login is ready.
-
-The API spec has no `/v1/admin` routes or platform-wide organization listing.
-The admin therefore displays only organizations the signed-in account can
-access. A super-admin backend role and cross-organization permissions are still
-needed for platform-wide administration.
+The API client is `src/services/superAdminApi.ts`, the access check is
+`src/contexts/SuperAdminContext.tsx`, and the pages are in `src/features/super-admin`.
