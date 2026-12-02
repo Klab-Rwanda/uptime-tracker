@@ -3,8 +3,10 @@ import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
+import { OverviewCharts } from '../components/OverviewCharts';
 import { useAdminData } from '../hooks/useAdminData';
 import { formatDateTime } from '../utils/format';
+import { loadEverything } from '../utils/loadEverything';
 
 const Stat = ({ label, value, hint, to }: { label: string; value: number; hint: string; to?: string }) => {
   const body = (
@@ -42,6 +44,7 @@ const isOk = (value: string) => ['ok', 'healthy', 'up'].includes(value.toLowerCa
 export const AdminOverviewPage = () => {
   const stats = useAdminData(() => superAdminApi.stats(), [], 'We could not load the platform totals. Please try again.');
   const health = useAdminData(() => superAdminApi.health(), [], 'We could not load system health. Please try again.');
+  const records = useAdminData(loadEverything, [], 'We could not load the charts. Please try again.');
   const s = stats.data;
   const h = health.data;
   // No recent checks is only a problem when there is something to check.
@@ -56,10 +59,11 @@ export const AdminOverviewPage = () => {
           <button
             type="button"
             className={buttonClasses.secondary}
-            disabled={stats.loading || health.loading}
+            disabled={stats.loading || health.loading || records.loading}
             onClick={() => {
               void stats.reload();
               void health.reload();
+              void records.reload();
             }}
           >
             <RefreshCw size={16} />
@@ -85,6 +89,16 @@ export const AdminOverviewPage = () => {
           <Stat label="Open incidents" value={s.open_incidents} hint="Across all organizations" />
         </section>
       )}
+
+      <div className="mt-6">
+        {records.error ? (
+          <ErrorState title="Charts unavailable" message={records.error} onRetry={() => void records.reload()} />
+        ) : !records.data ? (
+          <LoadingState label="Loading charts…" />
+        ) : (
+          <OverviewCharts data={records.data} />
+        )}
+      </div>
 
       <section className={`${cardClass} mt-6 p-6`}>
         <h2 className="mb-2 text-base font-semibold text-gray-900 dark:text-white">System health</h2>
