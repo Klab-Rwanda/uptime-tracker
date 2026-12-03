@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Copy, Check } from 'lucide-react';
 import type { Client } from '../types/client.types';
 
 interface ClientTableProps {
@@ -12,12 +14,22 @@ interface ClientTableProps {
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400';
 const td = 'whitespace-nowrap px-4 py-3 text-sm';
 
-export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete }: ClientTableProps) => (
+export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete }: ClientTableProps) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((current) => current === id ? null : current), 1500);
+    } catch { /* Clipboard access may be unavailable outside a secure browser context. */ }
+  };
+  return (
   <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
       <thead className="bg-gray-50 dark:bg-gray-900/50">
         <tr>
           <th scope="col" className={th}>Name</th>
+          <th scope="col" className={th}>Project ID</th>
           <th scope="col" className={th}>URL</th>
           <th scope="col" className={th}>Monitors</th>
           <th scope="col" className={th}>Health</th>
@@ -33,6 +45,14 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
               <Link to={`/projects/${client.id}`} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
                 {client.name}
               </Link>
+            </td>
+            <td className={`${td} font-mono text-xs text-gray-500 dark:text-gray-400`}>
+              <span className="inline-flex items-center gap-1.5">
+                <span>{client.id}</span>
+                <button type="button" onClick={() => void copyId(client.id)} aria-label={`Copy project ID for ${client.name}`} title="Copy project ID" className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700">
+                  {copiedId === client.id ? <Check size={13} /> : <Copy size={13} />}
+                </button>
+              </span>
             </td>
             <td className={`${td} max-w-xs truncate text-gray-600 dark:text-gray-300`} title={client.url ?? undefined}>{client.url || '—'}</td>
             <td className={`${td} text-gray-600 dark:text-gray-300`}>{client.platformCount}</td>
@@ -76,4 +96,5 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
       </tbody>
     </table>
   </div>
-);
+  );
+};

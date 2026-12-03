@@ -7,6 +7,7 @@ import { InlineAlert } from '../../../components/ui/Feedback';
 import { buttonClasses, inputClass } from '../../../components/ui/styles';
 import { selectClass } from '../../../components/ui/Pagination';
 import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS } from '../utils/platform.utils';
+import { useAllPlatforms } from '../hooks/usePlatforms';
 
 type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
 const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
@@ -41,9 +42,9 @@ export function MultiCheckMonitorForm({
   onCancel: () => void;
 }) {
   const [projectId, setProjectId] = useState(initialProjectId ?? '');
+  const [monitorName, setMonitorName] = useState('');
   const [checkTypes, setCheckTypes] = useState<CheckType[]>([]);
   const [port, setPort] = useState('');
-  const [sdkIdentifier, setSdkIdentifier] = useState('');
   const [interval, setInterval] = useState(60);
   const [timeout, setTimeout] = useState(10);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -55,16 +56,21 @@ export function MultiCheckMonitorForm({
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const { channels, loading: channelsLoading } = useChannels();
+  const { platforms: existingMonitors, loading: monitorsLoading, error: monitorsError } = useAllPlatforms();
 
   const project = projects.find((candidate) => candidate.id === projectId);
   const projectHost = useMemo(() => getProjectHost(project?.url), [project?.url]);
   const allSelected = checkTypes.length === CHECKS.length;
   const portNumber = Number(port);
   const validPort = port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
-  const validSdkIdentifier = sdkIdentifier.trim().length > 0;
+  const normalizedName = monitorName.trim().toLocaleLowerCase();
+  const duplicateName = Boolean(normalizedName && existingMonitors.some((monitor) =>
+    monitor.clientId === projectId && monitor.name.trim().toLocaleLowerCase() === normalizedName,
+  ));
+  const validName = monitorName.trim().length >= 2 && monitorName.trim().length <= 60 && !duplicateName;
   const projectUrlIsValid = validProjectUrl(project?.url);
-  const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || validPort) && (!checkTypes.includes('sdk') || validSdkIdentifier);
-  const canStart = Boolean(projectId && projectUrlIsValid && validChecks);
+  const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || validPort);
+  const canStart = Boolean(projectId && projectUrlIsValid && validName && validChecks && !checkTypes.includes('sdk') && !monitorsLoading && !monitorsError);
 
   const updateCheck = (check: CheckType, checked: boolean) => {
     setCheckTypes((current) => checked
@@ -96,6 +102,15 @@ export function MultiCheckMonitorForm({
         <option value="">Select a project</option>
         {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
+      <div className="mt-4">
+        <label htmlFor="monitor-name" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Monitor name <span className="text-red-600">*</span></label>
+        <input id="monitor-name" value={monitorName} onChange={(event) => setMonitorName(event.target.value)} maxLength={60} required minLength={2} placeholder="Checkout API" className={inputClass} />
+        <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Use 2–60 characters. Names must be unique within this project.</p>
+        {duplicateName && <p className="mt-1.5 text-xs text-red-600">A monitor with this name already exists in this project.</p>}
+        {monitorName.trim().length > 0 && monitorName.trim().length < 2 && <p className="mt-1.5 text-xs text-red-600">Monitor name must be at least 2 characters.</p>}
+        {monitorsLoading && <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Checking existing monitor names…</p>}
+        {monitorsError && <p className="mt-1.5 text-xs text-red-600">Existing monitor names could not be checked. Try again before continuing.</p>}
+      </div>
       {project && <div className="mt-3 space-y-1.5">
         <label htmlFor="project-target-url" className="block text-xs font-medium text-gray-500 dark:text-gray-400">Project URL (read only)</label>
         <input id="project-target-url" value={project.url ?? ''} readOnly placeholder="No URL saved for this project" className={`${inputClass} bg-gray-50 dark:bg-gray-900/60`}/>
@@ -117,9 +132,9 @@ export function MultiCheckMonitorForm({
     {checkTypes.includes('http') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">HTTP(S)</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Checks the project URL: {project?.url || 'Select a project with a URL'}.</p></div>}
     {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'Project host from URL'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-32`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p></div>}
     {checkTypes.includes('dns') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">DNS</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Domain derived from project URL: {projectHost || 'Select a project with a valid URL'}.</p></div>}
-    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700"><label htmlFor="sdk-identifier" className="block text-sm font-medium text-gray-700 dark:text-gray-300">SDK identifier or API key <span className="text-red-600">*</span></label><input id="sdk-identifier" value={sdkIdentifier} onChange={(event) => setSdkIdentifier(event.target.value)} required placeholder="Enter an SDK identifier" className={inputClass}/><p className="text-xs text-gray-500 dark:text-gray-400">The backend will generate a heartbeat token after monitor creation; no token is generated in this preview.</p></div>}
+    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"><h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">SDK key unavailable</h3><p className="text-sm text-amber-800 dark:text-amber-300">The API does not currently provide project SDK key status or generation endpoints. SDK monitoring is disabled until the backend supports project keys.</p></div>}
 
-    {checkTypes.length > 0 && <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/60"><p className="text-sm font-medium text-gray-700 dark:text-gray-300">Monitors to create</p><ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">{CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => <li key={id}>{project?.name || 'Project'} – {suffix}</li>)}</ul></div>}
+    {checkTypes.length > 0 && <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/60"><p className="text-sm font-medium text-gray-700 dark:text-gray-300">Monitors to create</p><ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">{CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => <li key={id}>{monitorName.trim() || '<Monitor name>'} - {suffix}</li>)}</ul></div>}
 
     <div className="grid gap-4 sm:grid-cols-2">
       <div><label htmlFor="monitor-interval" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Check frequency</label><select id="monitor-interval" value={interval} onChange={(event) => setInterval(Number(event.target.value))} className={selectClass}>{INTERVAL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
