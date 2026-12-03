@@ -16,6 +16,7 @@ const isObj = (value: unknown): value is Record<string, unknown> => typeof value
 const toClient = (project: ApiProject, summary?: ApiProjectSummary): Client => ({
   id: project.id,
   name: project.name,
+  url: project.url ?? null,
   createdAt: project.created_at ?? null,
   updatedAt: project.updated_at ?? null,
   platformCount: summary?.total_monitors ?? 0,
@@ -26,6 +27,7 @@ const toClient = (project: ApiProject, summary?: ApiProjectSummary): Client => (
 const toApiClient = (client: ApiClientRecord): Client => ({
   id: client.id,
   name: client.name,
+  url: client.url ?? null,
   createdAt: client.created_at ?? null,
   updatedAt: client.updated_at ?? null,
   platformCount: client.total_monitors ?? 0,

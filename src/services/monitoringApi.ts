@@ -63,6 +63,7 @@ export interface ApiProject {
   id: string;
   organization_id: string;
   name: string;
+  url?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -532,6 +533,7 @@ export interface ApiClientRecord {
   id: string;
   organization_id?: string;
   name: string;
+  url?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
   total_monitors?: number;

@@ -18,6 +18,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
       <thead className="bg-gray-50 dark:bg-gray-900/50">
         <tr>
           <th scope="col" className={th}>Name</th>
+          <th scope="col" className={th}>URL</th>
           <th scope="col" className={th}>Monitors</th>
           <th scope="col" className={th}>Health</th>
           <th scope="col" className="relative px-4 py-3">
@@ -33,6 +34,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
                 {client.name}
               </Link>
             </td>
+            <td className={`${td} max-w-xs truncate text-gray-600 dark:text-gray-300`} title={client.url ?? undefined}>{client.url || '—'}</td>
             <td className={`${td} text-gray-600 dark:text-gray-300`}>{client.platformCount}</td>
             <td className={td}>
               {client.platformCount === 0 ? (
@@ -56,7 +58,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
               {canEdit && (
                 <div className="flex items-center justify-end gap-3">
                   <button type="button" onClick={() => onEdit(client.id)} className="text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">
-                    Rename
+                    Edit
                   </button>
                   <button
                     type="button"

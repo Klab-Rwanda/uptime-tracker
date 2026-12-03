@@ -32,10 +32,11 @@ export const ClientEditPage = () => {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-2xl">
-        <PageHeader title={`Rename project: ${client.name}`} />
+        <PageHeader title={`Edit project: ${client.name}`} />
         <div className={`${cardClass} p-6`}>
           <ClientForm
-            initialData={{ name: client.name }}
+            initialData={{ name: client.name, url: client.url ?? '' }}
+            previewOnly
             submitLabel="Save changes"
             onSubmit={async (data) => {
               await clientService.updateClient(clientId, data);

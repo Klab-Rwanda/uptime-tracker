@@ -1,0 +1,145 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
+import type { Client } from '../../client/types/client.types';
+import { useChannels } from '../../notifications/hooks/useChannels';
+import { InlineAlert } from '../../../components/ui/Feedback';
+import { buttonClasses, inputClass } from '../../../components/ui/styles';
+import { selectClass } from '../../../components/ui/Pagination';
+import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS } from '../utils/platform.utils';
+
+type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
+const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
+  { id: 'http', label: 'HTTP(S)', suffix: 'HTTP' },
+  { id: 'tcp', label: 'TCP', suffix: 'TCP' },
+  { id: 'dns', label: 'DNS', suffix: 'DNS' },
+  { id: 'sdk', label: 'SDK', suffix: 'SDK' },
+];
+const ADVANCED_RETRIES = [0, 1, 2, 3, 5, 10];
+const RETRY_INTERVALS = [10, 30, 60, 120, 300];
+
+const getProjectHost = (url: string | null | undefined) => {
+  if (!url) return '';
+  try { return new URL(url).hostname; } catch { return ''; }
+};
+
+const validProjectUrl = (url: string | null | undefined) => {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname;
+  } catch { return false; }
+};
+
+export function MultiCheckMonitorForm({
+  projects,
+  initialProjectId,
+  onCancel,
+}: {
+  projects: Client[];
+  initialProjectId?: string | null;
+  onCancel: () => void;
+}) {
+  const [projectId, setProjectId] = useState(initialProjectId ?? '');
+  const [checkTypes, setCheckTypes] = useState<CheckType[]>([]);
+  const [port, setPort] = useState('');
+  const [sdkIdentifier, setSdkIdentifier] = useState('');
+  const [interval, setInterval] = useState(60);
+  const [timeout, setTimeout] = useState(10);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [retries, setRetries] = useState(2);
+  const [retryInterval, setRetryInterval] = useState(30);
+  const [method, setMethod] = useState('GET');
+  const [acceptedCodes, setAcceptedCodes] = useState('200');
+  const [expectedKeyword, setExpectedKeyword] = useState('');
+  const [channelIds, setChannelIds] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { channels, loading: channelsLoading } = useChannels();
+
+  const project = projects.find((candidate) => candidate.id === projectId);
+  const projectHost = useMemo(() => getProjectHost(project?.url), [project?.url]);
+  const allSelected = checkTypes.length === CHECKS.length;
+  const portNumber = Number(port);
+  const validPort = port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
+  const validSdkIdentifier = sdkIdentifier.trim().length > 0;
+  const projectUrlIsValid = validProjectUrl(project?.url);
+  const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || validPort) && (!checkTypes.includes('sdk') || validSdkIdentifier);
+  const canStart = Boolean(projectId && projectUrlIsValid && validChecks);
+
+  const updateCheck = (check: CheckType, checked: boolean) => {
+    setCheckTypes((current) => checked
+      ? CHECKS.map(({ id }) => id).filter((id) => current.includes(id) || id === check)
+      : current.filter((id) => id !== check));
+    setNotice(null);
+  };
+
+  const updateAll = (checked: boolean) => {
+    setCheckTypes(checked ? CHECKS.map(({ id }) => id) : []);
+    setNotice(null);
+  };
+
+  const toggleChannel = (id: string) => setChannelIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canStart) return;
+    setNotice('Preview only: the current API cannot create multiple monitor types atomically. No monitors were created.');
+  };
+
+  return <form onSubmit={handleSubmit} noValidate className="space-y-6">
+    <InlineAlert tone="info">UI preview only. The API currently creates one monitor per request, so Start monitoring will not send or save data.</InlineAlert>
+    {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
+
+    <div>
+      <label htmlFor="monitor-project" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Project <span className="text-red-600">*</span></label>
+      <select id="monitor-project" value={projectId} onChange={(event) => { setProjectId(event.target.value); setNotice(null); }} required className={selectClass}>
+        <option value="">Select a project</option>
+        {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+      {project && <div className="mt-3 space-y-1.5">
+        <label htmlFor="project-target-url" className="block text-xs font-medium text-gray-500 dark:text-gray-400">Project URL (read only)</label>
+        <input id="project-target-url" value={project.url ?? ''} readOnly placeholder="No URL saved for this project" className={`${inputClass} bg-gray-50 dark:bg-gray-900/60`}/>
+        {!project.url ? <p className="text-xs text-amber-700 dark:text-amber-300">Add a URL to this project before monitoring. <Link className="font-medium underline" to={`/projects/edit/${project.id}`}>Edit project</Link></p> : !projectUrlIsValid ? <p className="text-xs text-red-600">This project URL is invalid. Edit the project URL before monitoring.</p> : <p className="text-xs text-gray-500 dark:text-gray-400">Checks will use this project URL.</p>}
+      </div>}
+    </div>
+
+    <fieldset>
+      <legend className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">What should we check? Select one or more.</legend>
+      <label className="mb-3 flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2.5 text-sm font-semibold text-gray-800 dark:border-gray-700 dark:text-gray-100">
+        <input type="checkbox" checked={allSelected} onChange={(event) => updateAll(event.target.checked)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/>
+        Select all
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {CHECKS.map(({ id, label }) => <label key={id} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm transition ${checkTypes.includes(id) ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-indigo-200' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700/40'}`}><input type="checkbox" checked={checkTypes.includes(id)} onChange={(event) => updateCheck(id, event.target.checked)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/>{label}</label>)}
+      </div>
+    </fieldset>
+
+    {checkTypes.includes('http') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">HTTP(S)</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Checks the project URL: {project?.url || 'Select a project with a URL'}.</p></div>}
+    {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'Project host from URL'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-32`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p></div>}
+    {checkTypes.includes('dns') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">DNS</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Domain derived from project URL: {projectHost || 'Select a project with a valid URL'}.</p></div>}
+    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700"><label htmlFor="sdk-identifier" className="block text-sm font-medium text-gray-700 dark:text-gray-300">SDK identifier or API key <span className="text-red-600">*</span></label><input id="sdk-identifier" value={sdkIdentifier} onChange={(event) => setSdkIdentifier(event.target.value)} required placeholder="Enter an SDK identifier" className={inputClass}/><p className="text-xs text-gray-500 dark:text-gray-400">The backend will generate a heartbeat token after monitor creation; no token is generated in this preview.</p></div>}
+
+    {checkTypes.length > 0 && <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/60"><p className="text-sm font-medium text-gray-700 dark:text-gray-300">Monitors to create</p><ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">{CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => <li key={id}>{project?.name || 'Project'} – {suffix}</li>)}</ul></div>}
+
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div><label htmlFor="monitor-interval" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Check frequency</label><select id="monitor-interval" value={interval} onChange={(event) => setInterval(Number(event.target.value))} className={selectClass}>{INTERVAL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
+      <div><label htmlFor="monitor-timeout" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Timeout</label><select id="monitor-timeout" value={timeout} onChange={(event) => setTimeout(Number(event.target.value))} className={selectClass}>{TIMEOUT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
+    </div>
+
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700">
+      <button type="button" onClick={() => setShowAdvanced((value) => !value)} aria-expanded={showAdvanced} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium text-gray-700 dark:text-gray-300"><span>Advanced settings</span><ChevronDown size={16} className={showAdvanced ? 'rotate-180 transition-transform' : 'transition-transform'}/></button>
+      {showAdvanced && <div className="grid gap-4 border-t border-gray-200 p-4 sm:grid-cols-2 dark:border-gray-700">
+        <div><label htmlFor="monitor-retries" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Retries</label><select id="monitor-retries" value={retries} onChange={(event) => setRetries(Number(event.target.value))} className={selectClass}>{ADVANCED_RETRIES.map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+        <div><label htmlFor="monitor-retry-interval" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Time between retries</label><select id="monitor-retry-interval" value={retryInterval} onChange={(event) => setRetryInterval(Number(event.target.value))} className={selectClass}>{RETRY_INTERVALS.map((value) => <option key={value} value={value}>{value} seconds</option>)}</select></div>
+        {checkTypes.includes('http') && <><div><label htmlFor="monitor-method" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Request method</label><select id="monitor-method" value={method} onChange={(event) => setMethod(event.target.value)} className={selectClass}><option value="GET">GET</option><option value="HEAD">HEAD</option></select></div><div><label htmlFor="monitor-codes" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Accepted status codes</label><input id="monitor-codes" value={acceptedCodes} onChange={(event) => setAcceptedCodes(event.target.value)} className={inputClass}/></div><div className="sm:col-span-2"><label htmlFor="monitor-keyword" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Page must contain (optional)</label><input id="monitor-keyword" value={expectedKeyword} onChange={(event) => setExpectedKeyword(event.target.value)} placeholder="e.g. Welcome" className={inputClass}/></div></>}
+      </div>}
+    </div>
+
+    <fieldset>
+      <legend className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Send alerts to</legend>
+      {channelsLoading ? <p className="text-sm text-gray-500">Loading alert channels…</p> : channels.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No alert channels yet.</p> : <div className="grid gap-2 sm:grid-cols-2">{channels.map((channel) => <label key={channel.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"><input type="checkbox" checked={channelIds.includes(channel.id)} onChange={() => toggleChannel(channel.id)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/><span><span className="block font-medium text-gray-900 dark:text-white">{channel.name}</span><span className="block text-xs capitalize text-gray-500">{channel.type}</span></span></label>)}</div>}
+    </fieldset>
+
+    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart} className={buttonClasses.primary}>Start monitoring</button></div>
+  </form>;
+}

@@ -1,6 +1,5 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { platformService } from '../services/platformService';
-import { PlatformForm } from '../components/PlatformForm';
+import { MultiCheckMonitorForm } from '../components/MultiCheckMonitorForm';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
 import { useAllClients } from '../../client/hooks/useClients';
@@ -24,16 +23,7 @@ export const PlatformAddPage = () => {
                 <Link to="/projects" className={buttonClasses.primary}>Create project</Link>
               </div>
             </div>
-          ) : <PlatformForm
-            initialData={{ clientId: searchParams.get('projectId') }}
-            requireProject
-            submitLabel="Start monitoring"
-            onSubmit={async (data) => {
-              const created = await platformService.createPlatform(data);
-              navigate(`/monitor/${created.id}`);
-            }}
-            onCancel={() => navigate('/monitor')}
-          />}
+          ) : <MultiCheckMonitorForm projects={clients} initialProjectId={searchParams.get('projectId')} onCancel={() => navigate('/monitor')}/>}
         </div>
       </div>
     </div>

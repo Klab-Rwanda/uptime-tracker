@@ -5,6 +5,7 @@
 export interface Client {
   id: string;
   name: string;
+  url: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   platformCount: number;
@@ -27,4 +28,5 @@ export interface ClientListResponse {
 
 export interface ClientFormData {
   name: string;
+  url: string;
 }
