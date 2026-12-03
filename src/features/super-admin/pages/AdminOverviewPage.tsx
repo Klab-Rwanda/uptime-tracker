@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
+import { CountUp } from '../../../components/ui/CountUp';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
 import { ChecksChart } from '../components/ChecksChart';
 import { IncidentsChart } from '../components/IncidentsChart';
@@ -15,7 +16,9 @@ const Stat = ({ label, value, hint, to }: { label: string; value: number; hint: 
   const body = (
     <>
       <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">{value.toLocaleString()}</p>
+      <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">
+        <CountUp value={value} />
+      </p>
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
     </>
   );
