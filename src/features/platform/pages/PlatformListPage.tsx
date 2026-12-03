@@ -86,7 +86,7 @@ export const PlatformListPage = () => {
       <div className="mx-auto max-w-7xl">
         <PageHeader
           title="Monitor"
-          description="Create and manage URL, DNS and TCP monitors for your projects."
+          description="A monitor is a check (HTTP, TCP, DNS or SDK) that runs against a project."
           actions={
             <>
               <button type="button" onClick={() => void reload()} disabled={refreshing} className={buttonClasses.secondary}>
@@ -94,9 +94,9 @@ export const PlatformListPage = () => {
                 Refresh
               </button>
               {editable && (
-                <Link to={clients.length === 0 && !projectsLoading && !projectsError ? '/projects/add' : '/monitor/add'} className={buttonClasses.primary}>
+                <Link to="/monitor/add" className={buttonClasses.primary}>
                   <Plus size={16} />
-                  {clients.length === 0 && !projectsLoading && !projectsError ? 'Create project first' : 'Add monitor'}
+                  Add monitor
                 </Link>
               )}
             </>

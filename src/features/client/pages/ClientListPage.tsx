@@ -57,7 +57,7 @@ export const ClientListPage = () => {
       <div className="mx-auto max-w-7xl">
         <PageHeader
           title="Projects"
-          description="Group related monitors under projects."
+          description="A project is a website or service you want to watch. Add its URL once, then attach monitors to it."
           actions={
             editable && (
               <Link to="/projects/add" className={buttonClasses.primary}>
