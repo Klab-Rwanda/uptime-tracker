@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 /* ----------------------------------- Types ----------------------------------- */
 
 export type MonitorStatus = 'up' | 'down' | 'pending' | 'paused' | 'maintenance';
-export type MonitorType = 'http' | 'https' | 'tcp' | 'dns' | 'push';
+export type MonitorType = 'http' | 'https' | 'tcp' | 'dns' | 'push' | 'sdk';
 
 export interface ApiMonitor {
   id: string;
@@ -46,6 +46,25 @@ export interface ApiMonitorCreate {
   accepted_status_codes?: number[] | null;
   expected_keyword?: string | null;
   notification_channel_ids?: string[];
+}
+
+export type ApiMonitorBatchItem = Pick<ApiMonitorCreate, 'type'> & {
+  name?: string | null;
+  port?: number | null;
+  interval_seconds?: number;
+  timeout_seconds?: number;
+  retries?: number;
+  retry_interval_seconds?: number;
+  method?: string | null;
+  accepted_status_codes?: number[] | null;
+  expected_keyword?: string | null;
+  notification_channel_ids?: string[] | null;
+};
+
+export interface ApiMonitorBatchCreate {
+  organization_id: string;
+  project_id: string;
+  monitors: ApiMonitorBatchItem[];
 }
 
 export type ApiMonitorUpdate = Partial<Omit<ApiMonitorCreate, 'organization_id' | 'type'>> & { active?: boolean };
@@ -156,6 +175,8 @@ export const monitorsApi = {
   get: async (id: string) => (await apiRequest<ApiEnvelope<ApiMonitor>>(`/v1/monitors/${enc(id)}`)).data,
   create: async (body: ApiMonitorCreate) =>
     (await apiRequest<ApiEnvelope<ApiMonitor>>('/v1/monitors', { method: 'POST', body })).data,
+  createBatch: async (body: ApiMonitorBatchCreate) =>
+    (await apiRequest<ApiEnvelope<ApiMonitor[]>>('/v1/monitors/batch', { method: 'POST', body })).data,
   update: async (id: string, body: ApiMonitorUpdate) =>
     (await apiRequest<ApiEnvelope<ApiMonitor>>(`/v1/monitors/${enc(id)}`, { method: 'PATCH', body })).data,
   remove: async (id: string) => {
@@ -184,10 +205,10 @@ export const projectsApi = {
   list: async (organizationId: string) =>
     (await apiRequest<ApiEnvelope<ApiProject[]>>(`/v1/projects${buildQuery({ organization_id: organizationId })}`)).data,
   get: async (id: string) => (await apiRequest<ApiEnvelope<ApiProject>>(`/v1/projects/${enc(id)}`)).data,
-  create: async (organizationId: string, name: string) =>
-    (await apiRequest<ApiEnvelope<ApiProject>>('/v1/projects', { method: 'POST', body: { organization_id: organizationId, name } })).data,
-  rename: async (id: string, name: string) =>
-    (await apiRequest<ApiEnvelope<ApiProject>>(`/v1/projects/${enc(id)}`, { method: 'PATCH', body: { name } })).data,
+  create: async (organizationId: string, name: string, url: string) =>
+    (await apiRequest<ApiEnvelope<ApiProject>>('/v1/projects', { method: 'POST', body: { organization_id: organizationId, name, url } })).data,
+  rename: async (id: string, name: string, url: string) =>
+    (await apiRequest<ApiEnvelope<ApiProject>>(`/v1/projects/${enc(id)}`, { method: 'PATCH', body: { name, url } })).data,
   remove: async (id: string) => {
     await apiRequest(`/v1/projects/${enc(id)}`, { method: 'DELETE' });
   },

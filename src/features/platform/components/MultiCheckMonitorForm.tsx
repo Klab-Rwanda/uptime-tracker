@@ -8,6 +8,9 @@ import { buttonClasses, inputClass } from '../../../components/ui/styles';
 import { selectClass } from '../../../components/ui/Pagination';
 import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS } from '../utils/platform.utils';
 import { useAllPlatforms } from '../hooks/usePlatforms';
+import { platformService } from '../services/platformService';
+import type { ApiMonitorBatchItem } from '../../../services/monitoringApi';
+import { getUserMessage } from '../../../services/apiClient';
 
 type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
 const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
@@ -36,10 +39,12 @@ export function MultiCheckMonitorForm({
   projects,
   initialProjectId,
   onCancel,
+  onCreated,
 }: {
   projects: Client[];
   initialProjectId?: string | null;
   onCancel: () => void;
+  onCreated: (projectId: string) => void;
 }) {
   const [projectId, setProjectId] = useState(initialProjectId ?? '');
   const [monitorName, setMonitorName] = useState('');
@@ -55,6 +60,7 @@ export function MultiCheckMonitorForm({
   const [expectedKeyword, setExpectedKeyword] = useState('');
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const { channels, loading: channelsLoading } = useChannels();
   const { platforms: existingMonitors, loading: monitorsLoading, error: monitorsError } = useAllPlatforms();
 
@@ -64,8 +70,9 @@ export function MultiCheckMonitorForm({
   const portNumber = Number(port);
   const validPort = port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
   const normalizedName = monitorName.trim().toLocaleLowerCase();
+  const generatedNames = CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ suffix }) => `${monitorName.trim()} - ${suffix}`.toLocaleLowerCase());
   const duplicateName = Boolean(normalizedName && existingMonitors.some((monitor) =>
-    monitor.clientId === projectId && monitor.name.trim().toLocaleLowerCase() === normalizedName,
+    monitor.clientId === projectId && generatedNames.includes(monitor.name.trim().toLocaleLowerCase()),
   ));
   const validName = monitorName.trim().length >= 2 && monitorName.trim().length <= 60 && !duplicateName;
   const projectUrlIsValid = validProjectUrl(project?.url);
@@ -86,15 +93,42 @@ export function MultiCheckMonitorForm({
 
   const toggleChannel = (id: string) => setChannelIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canStart) return;
-    setNotice('Preview only: the current API cannot create multiple monitor types atomically. No monitors were created.');
+    if (!project) return;
+    setNotice(null);
+    setSaving(true);
+    const monitors: ApiMonitorBatchItem[] = CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => {
+      const type: ApiMonitorBatchItem['type'] = id === 'http'
+        ? (project.url?.trim().toLowerCase().startsWith('https://') ? 'https' : 'http')
+        : id === 'sdk' ? 'sdk' : id;
+      return {
+        type,
+        name: `${monitorName.trim()} - ${suffix}`,
+        port: id === 'tcp' ? portNumber : undefined,
+        interval_seconds: interval,
+        timeout_seconds: timeout,
+        retries,
+        retry_interval_seconds: retryInterval,
+        method: id === 'http' ? method : undefined,
+        accepted_status_codes: id === 'http' ? acceptedCodes.split(/[\s,]+/).filter(Boolean).map(Number) : undefined,
+        expected_keyword: id === 'http' ? (expectedKeyword.trim() || null) : undefined,
+        notification_channel_ids: channelIds,
+      };
+    });
+    try {
+      await platformService.createBatch(project.id, monitors);
+      onCreated(project.id);
+    } catch (error) {
+      setNotice(getUserMessage(error, 'We could not create these monitors. No monitors were created because the batch is transactional.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return <form onSubmit={handleSubmit} noValidate className="space-y-6">
-    <InlineAlert tone="info">UI preview only. The API currently creates one monitor per request, so Start monitoring will not send or save data.</InlineAlert>
-    {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
+    {notice && <InlineAlert tone="error">{notice}</InlineAlert>}
 
     <div>
       <label htmlFor="monitor-project" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Project <span className="text-red-600">*</span></label>
@@ -132,7 +166,7 @@ export function MultiCheckMonitorForm({
     {checkTypes.includes('http') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">HTTP(S)</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Checks the project URL: {project?.url || 'Select a project with a URL'}.</p></div>}
     {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'Project host from URL'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-32`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p></div>}
     {checkTypes.includes('dns') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">DNS</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Domain derived from project URL: {projectHost || 'Select a project with a valid URL'}.</p></div>}
-    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"><h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">SDK key unavailable</h3><p className="text-sm text-amber-800 dark:text-amber-300">The API does not currently provide project SDK key status or generation endpoints. SDK monitoring is disabled until the backend supports project keys.</p></div>}
+    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"><h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">Project SDK key unavailable</h3><p className="text-sm text-amber-800 dark:text-amber-300">The batch API can create a push/SDK monitor and return its heartbeat token, but this API does not expose a project-level key status or generation flow. SDK creation stays disabled to avoid asking for or inventing a separate key.</p></div>}
 
     {checkTypes.length > 0 && <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/60"><p className="text-sm font-medium text-gray-700 dark:text-gray-300">Monitors to create</p><ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">{CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => <li key={id}>{monitorName.trim() || '<Monitor name>'} - {suffix}</li>)}</ul></div>}
 
@@ -155,6 +189,6 @@ export function MultiCheckMonitorForm({
       {channelsLoading ? <p className="text-sm text-gray-500">Loading alert channels…</p> : channels.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No alert channels yet.</p> : <div className="grid gap-2 sm:grid-cols-2">{channels.map((channel) => <label key={channel.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"><input type="checkbox" checked={channelIds.includes(channel.id)} onChange={() => toggleChannel(channel.id)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/><span><span className="block font-medium text-gray-900 dark:text-white">{channel.name}</span><span className="block text-xs capitalize text-gray-500">{channel.type}</span></span></label>)}</div>}
     </fieldset>
 
-    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart} className={buttonClasses.primary}>Start monitoring</button></div>
+    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} disabled={saving} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart || saving} className={buttonClasses.primary}>{saving ? 'Creating monitors…' : 'Start monitoring'}</button></div>
   </form>;
 }

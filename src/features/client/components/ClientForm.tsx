@@ -8,12 +8,11 @@ import { buttonClasses, inputClass } from '../../../components/ui/styles';
 interface ClientFormProps {
   initialData?: ClientFormData;
   submitLabel?: string;
-  previewOnly?: boolean;
   onSubmit: (data: ClientFormData) => Promise<void>;
   onCancel: () => void;
 }
 
-export const ClientForm = ({ initialData, submitLabel = 'Save project', previewOnly = false, onSubmit, onCancel }: ClientFormProps) => {
+export const ClientForm = ({ initialData, submitLabel = 'Save project', onSubmit, onCancel }: ClientFormProps) => {
   const [name, setName] = useState(initialData?.name ?? '');
   const [url, setUrl] = useState(initialData?.url ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -44,7 +43,6 @@ export const ClientForm = ({ initialData, submitLabel = 'Save project', previewO
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      {previewOnly && <InlineAlert tone="info">Project URL saving is a UI preview until the backend adds URL support. No project changes will be sent.</InlineAlert>}
       {formError && <InlineAlert tone="error">{formError}</InlineAlert>}
       <div>
         <label htmlFor="client-name" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -92,7 +90,7 @@ export const ClientForm = ({ initialData, submitLabel = 'Save project', previewO
         <button type="button" onClick={onCancel} className={buttonClasses.secondary}>
           Cancel
         </button>
-        <button type="submit" disabled={saving || previewOnly} className={buttonClasses.primary}>
+        <button type="submit" disabled={saving} className={buttonClasses.primary}>
           {saving ? 'Saving…' : submitLabel}
         </button>
       </div>

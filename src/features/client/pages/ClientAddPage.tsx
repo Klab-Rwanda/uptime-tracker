@@ -12,7 +12,6 @@ export const ClientAddPage = () => {
         <PageHeader title="Create project" description="Create a project, then add one or more monitors to it." />
         <div className={`${cardClass} p-6`}>
           <ClientForm
-            previewOnly
             submitLabel="Create project"
             onSubmit={async (data) => {
               const client = await clientService.createClient(data);

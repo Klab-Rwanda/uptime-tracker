@@ -36,7 +36,6 @@ export const ClientEditPage = () => {
         <div className={`${cardClass} p-6`}>
           <ClientForm
             initialData={{ name: client.name, url: client.url ?? '' }}
-            previewOnly
             submitLabel="Save changes"
             onSubmit={async (data) => {
               await clientService.updateClient(clientId, data);

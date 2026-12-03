@@ -5,6 +5,7 @@ import {
   projectsApi,
   type ApiHeartbeat,
   type ApiMonitor,
+  type ApiMonitorBatchItem,
   type ApiProject,
   type MonitorStatus,
 } from '../../../services/monitoringApi';
@@ -179,6 +180,17 @@ export const platformService = {
       ...checkSettings(data),
     });
     return toPlatform(monitor);
+  },
+
+  createBatch: async (projectId: string, monitors: ApiMonitorBatchItem[]): Promise<Platform[]> => {
+    const organizationId = requireOrganizationId();
+    const created = await monitorsApi.createBatch({
+      organization_id: organizationId,
+      project_id: projectId,
+      monitors,
+    });
+    const projects = await projectsApi.list(organizationId).catch(() => [] as ApiProject[]);
+    return created.map((monitor) => toPlatform(monitor, projectNameMap(projects)));
   },
 
   updatePlatform: async (id: string, data: PlatformFormData): Promise<Platform> => {

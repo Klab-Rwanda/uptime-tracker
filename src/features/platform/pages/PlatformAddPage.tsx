@@ -23,7 +23,7 @@ export const PlatformAddPage = () => {
                 <Link to="/projects" className={buttonClasses.primary}>Create project</Link>
               </div>
             </div>
-          ) : <MultiCheckMonitorForm projects={clients} initialProjectId={searchParams.get('projectId')} onCancel={() => navigate('/monitor')}/>}
+          ) : <MultiCheckMonitorForm projects={clients} initialProjectId={searchParams.get('projectId')} onCancel={() => navigate('/monitor')} onCreated={(projectId) => navigate(`/projects/${projectId}`)}/>}
         </div>
       </div>
     </div>

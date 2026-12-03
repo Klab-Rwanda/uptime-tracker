@@ -110,22 +110,12 @@ export const clientService = {
   createClient: async (data: ClientFormData): Promise<Client> => {
     const organizationId = requireOrganizationId();
     if (!data.name.trim()) throw new UserFacingError('Give this client a name.');
-    try {
-      return toApiClient((await clientsApi.create(organizationId, data.name.trim())).data);
-    } catch (error) {
-      if (!isMissingEndpoint(error)) throw error;
-      return toClient(await projectsApi.create(organizationId, data.name.trim()));
-    }
+    return toClient(await projectsApi.create(organizationId, data.name.trim(), data.url.trim()));
   },
 
   updateClient: async (id: string, data: ClientFormData): Promise<Client> => {
     if (!data.name.trim()) throw new UserFacingError('Give this client a name.');
-    try {
-      return toApiClient((await clientsApi.update(id, data.name.trim())).data);
-    } catch (error) {
-      if (!isMissingEndpoint(error)) throw error;
-      return toClient(await projectsApi.rename(id, data.name.trim()));
-    }
+    return toClient(await projectsApi.rename(id, data.name.trim(), data.url.trim()));
   },
 
   deleteClient: async (id: string): Promise<void> => {
