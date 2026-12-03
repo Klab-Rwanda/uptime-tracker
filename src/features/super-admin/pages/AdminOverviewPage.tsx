@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
+import { CountUp } from '../../../components/ui/CountUp';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
+import { ChecksChart } from '../components/ChecksChart';
+import { IncidentsChart } from '../components/IncidentsChart';
 import { OverviewCharts } from '../components/OverviewCharts';
 import { useAdminData } from '../hooks/useAdminData';
 import { formatDateTime } from '../utils/format';
@@ -12,7 +16,9 @@ const Stat = ({ label, value, hint, to }: { label: string; value: number; hint: 
   const body = (
     <>
       <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">{value.toLocaleString()}</p>
+      <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">
+        <CountUp value={value} />
+      </p>
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
     </>
   );
@@ -45,6 +51,7 @@ export const AdminOverviewPage = () => {
   const stats = useAdminData(() => superAdminApi.stats(), [], 'We could not load the platform totals. Please try again.');
   const health = useAdminData(() => superAdminApi.health(), [], 'We could not load system health. Please try again.');
   const records = useAdminData(loadEverything, [], 'We could not load the charts. Please try again.');
+  const [refreshKey, setRefreshKey] = useState(0);
   const s = stats.data;
   const h = health.data;
   // No recent checks is only a problem when there is something to check.
@@ -64,6 +71,7 @@ export const AdminOverviewPage = () => {
               void stats.reload();
               void health.reload();
               void records.reload();
+              setRefreshKey((key) => key + 1);
             }}
           >
             <RefreshCw size={16} />
@@ -89,6 +97,13 @@ export const AdminOverviewPage = () => {
           <Stat label="Open incidents" value={s.open_incidents} hint="Across all organizations" />
         </section>
       )}
+
+      <section className={`${cardClass} mt-6 p-6`}>
+        <ChecksChart hasMonitors={s !== null && s.active_monitors > 0} refreshKey={refreshKey} />
+      </section>
+      <section className={`${cardClass} mt-6 p-6`}>
+        <IncidentsChart refreshKey={refreshKey} />
+      </section>
 
       <div className="mt-6">
         {records.error ? (

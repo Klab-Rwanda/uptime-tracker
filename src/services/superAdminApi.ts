@@ -101,6 +101,25 @@ export interface AdminAction {
   created_at: string;
 }
 
+export type ChecksPeriod = '24h' | '7d';
+export type IncidentsPeriod = '7d' | '30d' | '90d';
+
+/** One hour. Every hour in the period is present; empty ones are 0. */
+export interface ChecksPoint {
+  start: string;
+  end: string;
+  checks: number;
+  failed: number;
+}
+
+/** One UTC day. Every day in the period is present; empty ones are 0. */
+export interface IncidentsPoint {
+  start: string;
+  end: string;
+  opened: number;
+  resolved: number;
+}
+
 /** Roles a super admin can assign. Ownership moves through transferOwnership. */
 export type AssignableRole = 'admin' | 'editor' | 'viewer';
 
@@ -124,6 +143,9 @@ const user = (id: string) => `/users/${enc(id)}`;
 export const superAdminApi = {
   stats: () => data<PlatformStats>('/stats'),
   health: () => data<SystemHealth>('/health'),
+  checksChart: (period: ChecksPeriod) => data<{ period: ChecksPeriod; points: ChecksPoint[] }>(`/charts/checks${buildQuery({ period })}`),
+  incidentsChart: (period: IncidentsPeriod) =>
+    data<{ period: IncidentsPeriod; points: IncidentsPoint[] }>(`/charts/incidents${buildQuery({ period })}`),
 
   organizations: (params: ListParams & { suspended?: boolean }) =>
     apiRequest<Page<AdminOrganization>>(`/v1/admin/organizations${buildQuery({ ...params })}`),
