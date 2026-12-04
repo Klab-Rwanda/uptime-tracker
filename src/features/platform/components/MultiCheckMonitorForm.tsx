@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Copy } from 'lucide-react';
 import type { Client } from '../../client/types/client.types';
 import { useChannels } from '../../notifications/hooks/useChannels';
 import { InlineAlert } from '../../../components/ui/Feedback';
@@ -11,6 +11,9 @@ import { useAllPlatforms } from '../hooks/usePlatforms';
 import { platformService } from '../services/platformService';
 import type { ApiMonitorBatchItem } from '../../../services/monitoringApi';
 import { getUserMessage } from '../../../services/apiClient';
+import { apiKeysApi, type ApiKey } from '../../../services/monitoringApi';
+import { useApiData } from '../../../hooks/useApiData';
+import { requireOrganizationId } from '../../../services/organizationStore';
 
 type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
 const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
@@ -61,8 +64,23 @@ export function MultiCheckMonitorForm({
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedApiKeyId, setSelectedApiKeyId] = useState('');
+  const [createdHeartbeatToken, setCreatedHeartbeatToken] = useState<string | null>(null);
+  const [tokenCopied, setTokenCopied] = useState(false);
   const { channels, loading: channelsLoading } = useChannels();
   const { platforms: existingMonitors, loading: monitorsLoading, error: monitorsError } = useAllPlatforms();
+  const { data: apiKeysData, loading: apiKeysLoading, error: apiKeysError, reload: reloadApiKeys } = useApiData(
+    () => apiKeysApi.list(requireOrganizationId()),
+    [],
+    { errorMessage: 'We could not load API keys. Please try again.' },
+  );
+  const apiKeys = apiKeysData ?? [];
+
+  useEffect(() => {
+    if (apiKeysLoading || !apiKeysData) return;
+    if (apiKeysData.length === 1) setSelectedApiKeyId(apiKeysData[0].id);
+    else if (!apiKeysData.some((key) => key.id === selectedApiKeyId)) setSelectedApiKeyId('');
+  }, [apiKeysData, apiKeysLoading, selectedApiKeyId]);
 
   const project = projects.find((candidate) => candidate.id === projectId);
   const projectHost = useMemo(() => getProjectHost(project?.url), [project?.url]);
@@ -77,7 +95,10 @@ export function MultiCheckMonitorForm({
   const validName = monitorName.trim().length >= 2 && monitorName.trim().length <= 60 && !duplicateName;
   const projectUrlIsValid = validProjectUrl(project?.url);
   const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || validPort);
-  const canStart = Boolean(projectId && projectUrlIsValid && validName && validChecks && !checkTypes.includes('sdk') && !monitorsLoading && !monitorsError);
+  const sdkSelected = checkTypes.includes('sdk');
+  const selectedApiKey = apiKeys.find((key) => key.id === selectedApiKeyId);
+  const validApiKey = !sdkSelected || Boolean(selectedApiKey);
+  const canStart = Boolean(projectId && projectUrlIsValid && validName && validChecks && validApiKey && (!sdkSelected || (!apiKeysLoading && !apiKeysError && apiKeys.length > 0)) && !monitorsLoading && !monitorsError);
 
   const updateCheck = (check: CheckType, checked: boolean) => {
     setCheckTypes((current) => checked
@@ -107,6 +128,7 @@ export function MultiCheckMonitorForm({
         type,
         name: `${monitorName.trim()} - ${suffix}`,
         port: id === 'tcp' ? portNumber : undefined,
+        api_key_id: id === 'sdk' ? selectedApiKeyId : undefined,
         interval_seconds: interval,
         timeout_seconds: timeout,
         retries,
@@ -118,8 +140,16 @@ export function MultiCheckMonitorForm({
       };
     });
     try {
-      await platformService.createBatch(project.id, monitors);
-      onCreated(project.id);
+      const created = await platformService.createBatch(project.id, monitors);
+      const sdkMonitor = created.find((monitor) => monitor.type === 'sdk' || monitor.type === 'push');
+      if (sdkSelected && sdkMonitor?.push_token) {
+        setCreatedHeartbeatToken(sdkMonitor.push_token);
+        setTokenCopied(false);
+      } else if (sdkSelected) {
+        setNotice('The SDK monitor was created, but the API did not return a heartbeat token.');
+      } else {
+        onCreated(project.id);
+      }
     } catch (error) {
       setNotice(getUserMessage(error, 'We could not create these monitors. No monitors were created because the batch is transactional.'));
     } finally {
@@ -127,8 +157,23 @@ export function MultiCheckMonitorForm({
     }
   };
 
+  const copyHeartbeatToken = async () => {
+    if (!createdHeartbeatToken) return;
+    try {
+      await navigator.clipboard.writeText(createdHeartbeatToken);
+      setTokenCopied(true);
+    } catch {
+      setNotice('Copying the heartbeat token failed. Select it and copy it manually.');
+    }
+  };
+
   return <form onSubmit={handleSubmit} noValidate className="space-y-6">
     {notice && <InlineAlert tone="error">{notice}</InlineAlert>}
+    {createdHeartbeatToken && <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-900/50 dark:bg-green-950/30" role="status">
+      <div><h3 className="text-sm font-semibold text-green-900 dark:text-green-200">SDK monitor created</h3><p className="mt-1 text-sm text-green-800 dark:text-green-300">Copy this heartbeat token now and store it safely. It may not be shown again.</p></div>
+      <div className="flex flex-col gap-2 sm:flex-row"><code className="min-w-0 flex-1 select-all break-all rounded-md bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:bg-gray-900 dark:text-gray-100">{createdHeartbeatToken}</code><button type="button" onClick={() => void copyHeartbeatToken()} className={buttonClasses.secondary}>{tokenCopied ? <Check size={15} /> : <Copy size={15} />}{tokenCopied ? 'Copied' : 'Copy token'}</button></div>
+      <button type="button" onClick={() => onCreated(projectId)} className="text-sm font-medium text-green-800 underline dark:text-green-300">Continue to project</button>
+    </div>}
 
     <div>
       <label htmlFor="monitor-project" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Project <span className="text-red-600">*</span></label>
@@ -164,9 +209,9 @@ export function MultiCheckMonitorForm({
     </fieldset>
 
     {checkTypes.includes('http') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">HTTP(S)</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Checks the project URL: {project?.url || 'Select a project with a URL'}.</p></div>}
-    {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'Project host from URL'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-32`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p></div>}
+    {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="grid grid-cols-[minmax(0,1fr)_auto_7rem] items-center gap-2"><span className="min-w-0 break-all rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'host'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required aria-invalid={checkTypes.includes('tcp') && !validPort} value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-full min-w-0`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p>{!validPort && <p className="mt-1.5 text-xs text-red-600">Enter a port from 1 to 65535.</p>}</div>}
     {checkTypes.includes('dns') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">DNS</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Domain derived from project URL: {projectHost || 'Select a project with a valid URL'}.</p></div>}
-    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"><h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">Project SDK key unavailable</h3><p className="text-sm text-amber-800 dark:text-amber-300">The batch API can create a push/SDK monitor and return its heartbeat token, but this API does not expose a project-level key status or generation flow. SDK creation stays disabled to avoid asking for or inventing a separate key.</p></div>}
+    {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700"><label htmlFor="monitor-api-key" className="block text-sm font-medium text-gray-700 dark:text-gray-300">API key <span className="text-red-600">*</span></label>{apiKeysLoading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading API keys…</p> : apiKeysError ? <div className="space-y-2"><p className="text-sm text-red-600">{apiKeysError}</p><button type="button" onClick={() => void reloadApiKeys()} className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">Retry</button></div> : apiKeys.length === 0 ? <p className="text-sm text-gray-600 dark:text-gray-300">You don't have any API keys yet. <Link to="/api-keys" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Generate one on the API keys page</Link>.</p> : <><select id="monitor-api-key" value={selectedApiKeyId} onChange={(event) => setSelectedApiKeyId(event.target.value)} required aria-invalid={!selectedApiKey} className={selectClass}><option value="">Select an API key</option>{apiKeys.map((key: ApiKey) => <option key={key.id} value={key.id}>{key.name} ({key.key_prefix}…)</option>)}</select>{!selectedApiKey && <p className="text-xs text-red-600">Select an API key to create an SDK monitor.</p>}</>}</div>}
 
     {checkTypes.length > 0 && <div className="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/60"><p className="text-sm font-medium text-gray-700 dark:text-gray-300">Monitors to create</p><ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">{CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => <li key={id}>{monitorName.trim() || '<Monitor name>'} - {suffix}</li>)}</ul></div>}
 
@@ -189,6 +234,6 @@ export function MultiCheckMonitorForm({
       {channelsLoading ? <p className="text-sm text-gray-500">Loading alert channels…</p> : channels.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No alert channels yet.</p> : <div className="grid gap-2 sm:grid-cols-2">{channels.map((channel) => <label key={channel.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"><input type="checkbox" checked={channelIds.includes(channel.id)} onChange={() => toggleChannel(channel.id)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/><span><span className="block font-medium text-gray-900 dark:text-white">{channel.name}</span><span className="block text-xs capitalize text-gray-500">{channel.type}</span></span></label>)}</div>}
     </fieldset>
 
-    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} disabled={saving} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart || saving} className={buttonClasses.primary}>{saving ? 'Creating monitors…' : 'Start monitoring'}</button></div>
+    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} disabled={saving} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart || saving || Boolean(createdHeartbeatToken)} className={buttonClasses.primary}>{saving ? 'Creating monitors…' : 'Start monitoring'}</button></div>
   </form>;
 }

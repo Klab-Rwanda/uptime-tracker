@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 /* ----------------------------------- Types ----------------------------------- */
 
 export type MonitorStatus = 'up' | 'down' | 'pending' | 'paused' | 'maintenance';
-export type MonitorType = 'http' | 'https' | 'tcp' | 'dns' | 'push' | 'sdk';
+export type MonitorType = 'http' | 'https' | 'tcp' | 'dns' | 'push';
 
 export interface ApiMonitor {
   id: string;
@@ -28,6 +28,8 @@ export interface ApiMonitor {
   expected_keyword?: string | null;
   notification_channel_ids?: string[] | null;
   is_active: boolean;
+  push_token?: string | null;
+  push_path?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -48,9 +50,11 @@ export interface ApiMonitorCreate {
   notification_channel_ids?: string[];
 }
 
-export type ApiMonitorBatchItem = Pick<ApiMonitorCreate, 'type'> & {
+export type ApiMonitorBatchItem = {
+  type: MonitorType | 'sdk';
   name?: string | null;
   port?: number | null;
+  api_key_id?: string | null;
   interval_seconds?: number;
   timeout_seconds?: number;
   retries?: number;

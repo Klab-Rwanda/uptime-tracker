@@ -182,15 +182,13 @@ export const platformService = {
     return toPlatform(monitor);
   },
 
-  createBatch: async (projectId: string, monitors: ApiMonitorBatchItem[]): Promise<Platform[]> => {
+  createBatch: async (projectId: string, monitors: ApiMonitorBatchItem[]): Promise<ApiMonitor[]> => {
     const organizationId = requireOrganizationId();
-    const created = await monitorsApi.createBatch({
+    return monitorsApi.createBatch({
       organization_id: organizationId,
       project_id: projectId,
       monitors,
     });
-    const projects = await projectsApi.list(organizationId).catch(() => [] as ApiProject[]);
-    return created.map((monitor) => toPlatform(monitor, projectNameMap(projects)));
   },
 
   updatePlatform: async (id: string, data: PlatformFormData): Promise<Platform> => {
