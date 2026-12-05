@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Activity, CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { organizationsService, roleLabel } from '../../client/services/organizationsService';
 import { setActiveOrganizationId } from '../../../services/organizationStore';
 import { ApiError, getUserMessage } from '../../../services/apiClient';
-import { buttonClasses } from '../../../components/ui/styles';
+import { AuthLayout } from '../../auth/components/AuthLayout';
 
 type State =
   | { kind: 'working' }
@@ -48,26 +48,18 @@ export const AcceptInvitationPage = () => {
   }, [token]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 dark:bg-gray-900">
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-gray-700 dark:bg-gray-800">
-        <div className="mb-6 flex items-center justify-center gap-2 text-gray-900 dark:text-white">
-          <Activity size={20} className="text-indigo-600" />
-          <span className="font-bold">PulseMonitor</span>
-        </div>
-
+    <AuthLayout footer={<Link className="auth-link" to="/dashboard">Return to workspace</Link>}>
+      <div className="text-center">
         {state.kind === 'working' && (
-          <>
-            <Loader2 size={32} className="mx-auto animate-spin text-indigo-600" />
-            <p className="mt-4 text-sm text-gray-600 dark:text-gray-300">Accepting your invitation…</p>
-          </>
+          <div role="status" aria-live="polite"><Loader2 size={32} className="mx-auto animate-spin text-indigo-600" /><p className="mt-4 text-sm">Accepting your invitation…</p></div>
         )}
 
         {state.kind === 'done' && (
           <>
-            <CheckCircle2 size={40} className="mx-auto text-green-500" />
-            <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">You've joined {state.organizationName}</h1>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Your role is {roleLabel(state.role)}.</p>
-            <button type="button" onClick={() => navigate('/dashboard', { replace: true })} className={`${buttonClasses.primary} mt-6 w-full`}>
+            <CheckCircle2 size={40} className="mx-auto text-green-600" />
+            <h1 className="mt-4">You've joined {state.organizationName}</h1>
+            <p className="mt-2 text-sm">Your role is {roleLabel(state.role)}.</p>
+            <button type="button" onClick={() => navigate('/dashboard', { replace: true })} className="auth-primary-button mt-6">
               Go to dashboard
             </button>
           </>
@@ -75,15 +67,15 @@ export const AcceptInvitationPage = () => {
 
         {state.kind === 'error' && (
           <>
-            <XCircle size={40} className="mx-auto text-red-500" />
-            <h1 className="mt-4 text-xl font-bold text-gray-900 dark:text-white">Invitation couldn't be accepted</h1>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{state.message}</p>
-            <Link to="/dashboard" className={`${buttonClasses.secondary} mt-6 w-full`}>
+            <XCircle size={40} className="mx-auto text-red-600" />
+            <h1 className="mt-4">Invitation couldn't be accepted</h1>
+            <p className="mt-2 text-sm">{state.message}</p>
+            <Link to="/dashboard" className="auth-primary-button mt-6">
               Go to dashboard
             </Link>
           </>
         )}
       </div>
-    </div>
+    </AuthLayout>
   );
 };

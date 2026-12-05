@@ -65,8 +65,8 @@ export const LogsListPage = () => {
         />
 
         <div className={`${cardClass} p-4 sm:p-6`}>
-          <div className="mb-5 space-y-3">
-            <div className="w-full sm:max-w-sm">
+          <div className="dashboard-filter-row mb-5">
+            <div className="dashboard-filter-search">
               <SearchInput value={search} onChange={setSearch} placeholder="Search messages or monitors" label="Search logs" />
             </div>
             <LogFilters values={filters} platforms={platforms} onChange={updateFilters} />

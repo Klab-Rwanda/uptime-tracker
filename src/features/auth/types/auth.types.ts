@@ -18,7 +18,7 @@ export interface LoginCredentials {
 }
 
 export interface RegisterData {
-  fullName: string;
+  fullName?: string;
   email: string;
   password: string;
   confirmPassword: string;

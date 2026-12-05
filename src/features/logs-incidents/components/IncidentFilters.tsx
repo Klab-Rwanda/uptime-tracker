@@ -1,6 +1,6 @@
 import type { IncidentStatus } from '../types/logsIncidents.types';
-import { selectClass } from '../../../components/ui/Pagination';
-import { inputClass } from '../../../components/ui/styles';
+import { DateRangePicker } from '../../../components/ui/DateRangePicker';
+import { FilterDropdown } from '../../../components/ui/FilterDropdown';
 
 export interface IncidentFilterValues {
   status: IncidentStatus | 'all';
@@ -15,48 +15,28 @@ interface IncidentFiltersProps {
   onChange: (next: Partial<IncidentFilterValues>) => void;
 }
 
-/** Filters for incidents: status, platform and date range. */
-export const IncidentFilters = ({ values, platforms, onChange }: IncidentFiltersProps) => (
-  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-    <select
-      aria-label="Filter by status"
-      value={values.status}
-      onChange={(e) => onChange({ status: e.target.value as IncidentStatus | 'all' })}
-      className={selectClass}
-    >
-      <option value="all">All statuses</option>
-      <option value="open">Open</option>
-      <option value="acknowledged">Acknowledged</option>
-      <option value="resolved">Resolved</option>
-    </select>
-    <select
-      aria-label="Filter by platform"
-      value={values.platformId}
-      onChange={(e) => onChange({ platformId: e.target.value })}
-      className={selectClass}
-    >
-      <option value="all">All platforms</option>
-      {platforms.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </select>
-    <input
-      type="date"
-      aria-label="Started from"
-      value={values.startDate}
-      max={values.endDate || undefined}
-      onChange={(e) => onChange({ startDate: e.target.value })}
-      className={inputClass}
-    />
-    <input
-      type="date"
-      aria-label="Started until"
-      value={values.endDate}
-      min={values.startDate || undefined}
-      onChange={(e) => onChange({ endDate: e.target.value })}
-      className={inputClass}
-    />
-  </div>
-);
+export const IncidentFilters = ({ values, platforms, onChange }: IncidentFiltersProps) => <>
+  <FilterDropdown
+    label="Filter by status"
+    value={values.status}
+    onChange={(status) => onChange({ status: status as IncidentStatus | 'all' })}
+    options={[
+      { value: 'all', label: 'All statuses' },
+      { value: 'open', label: 'Open' },
+      { value: 'acknowledged', label: 'Acknowledged' },
+      { value: 'resolved', label: 'Resolved' },
+    ]}
+  />
+  <FilterDropdown
+    label="Filter by platform"
+    value={values.platformId}
+    onChange={(platformId) => onChange({ platformId })}
+    options={[{ value: 'all', label: 'All platforms' }, ...platforms.map(({ id, name }) => ({ value: id, label: name }))]}
+  />
+  <DateRangePicker
+    label="Select date range"
+    value={{ startDate: values.startDate, endDate: values.endDate }}
+    onApply={({ startDate, endDate }) => onChange({ startDate, endDate })}
+    disableFuture
+  />
+</>;

@@ -106,7 +106,7 @@ export const authService = {
       body: {
         email: data.email,
         password: data.password,
-        full_name: data.fullName,
+        ...(data.fullName?.trim() ? { full_name: data.fullName.trim() } : {}),
       },
       authenticated: false,
     });

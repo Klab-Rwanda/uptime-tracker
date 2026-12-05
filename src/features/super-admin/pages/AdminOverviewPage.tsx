@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { Activity, AlertCircle, Building2, CheckCircle2, RefreshCw, Server, Users, XCircle, type LucideIcon } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
 import { CountUp } from '../../../components/ui/CountUp';
@@ -12,15 +12,16 @@ import { useAdminData } from '../hooks/useAdminData';
 import { formatDateTime } from '../utils/format';
 import { loadEverything } from '../utils/loadEverything';
 
-const Stat = ({ label, value, hint, to }: { label: string; value: number; hint: string; to?: string }) => {
+const Stat = ({ label, value, hint, to, icon: Icon }: { label: string; value: number; hint: string; to?: string; icon: LucideIcon }) => {
   const body = (
-    <>
-      <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">
-        <CountUp value={value} />
-      </p>
-      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
-    </>
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
+        <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white"><CountUp value={value} /></p>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
+      </div>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300"><Icon size={19} strokeWidth={1.75} /></span>
+    </div>
   );
   return to ? (
     <Link to={to} className={`${cardClass} block p-5 transition hover:border-indigo-300 dark:hover:border-indigo-700`}>
@@ -89,12 +90,13 @@ export const AdminOverviewPage = () => {
             label="Organizations"
             value={s.organizations}
             hint={`${s.suspended_organizations} suspended · ${s.new_organizations_last_7d} new this week`}
+            icon={Building2}
             to="/admin/organizations"
           />
-          <Stat label="Users" value={s.users} hint={`${s.active_users} active · ${s.new_users_last_7d} new this week`} to="/admin/users" />
-          <Stat label="Monitors" value={s.monitors} hint={`${s.active_monitors} active`} />
-          <Stat label="Checks" value={s.checks_last_24h} hint="In the last 24 hours" />
-          <Stat label="Open incidents" value={s.open_incidents} hint="Across all organizations" />
+          <Stat label="Users" value={s.users} hint={`${s.active_users} active · ${s.new_users_last_7d} new this week`} icon={Users} to="/admin/users" />
+          <Stat label="Monitors" value={s.monitors} hint={`${s.active_monitors} active`} icon={Server} />
+          <Stat label="Checks" value={s.checks_last_24h} hint="In the last 24 hours" icon={Activity} />
+          <Stat label="Open incidents" value={s.open_incidents} hint="Across all organizations" icon={AlertCircle} />
         </section>
       )}
 

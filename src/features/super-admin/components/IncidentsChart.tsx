@@ -10,9 +10,8 @@ const PERIODS: { value: IncidentsPeriod; label: string }[] = [
   { value: '30d', label: '30 days' },
   { value: '90d', label: '90 days' },
 ];
-// Amber and indigo rather than red and green, which many people can't tell apart.
 const SERIES = [
-  { label: 'Opened', color: 'bg-amber-600' },
+  { label: 'Opened', color: 'bg-red-600' },
   { label: 'Resolved', color: 'bg-indigo-600 dark:bg-indigo-400' },
 ];
 

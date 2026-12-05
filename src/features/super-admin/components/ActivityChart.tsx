@@ -84,8 +84,8 @@ export const ActivityChart = <P extends string>({
                 onPeriodChange(item.value);
               }}
               className={`rounded-md px-3 py-1 text-sm font-medium ${
-                period === item.value
-                  ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                  period === item.value
+                  ? 'bg-indigo-600 text-white shadow-sm dark:bg-indigo-400 dark:text-gray-900'
                   : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
               }`}
             >
@@ -146,7 +146,7 @@ export const ActivityChart = <P extends string>({
               )}
             </p>
             <div className="mt-3 flex gap-2">
-              <div className="flex h-44 flex-col justify-between text-right text-xs tabular-nums text-gray-500 dark:text-gray-400" aria-hidden="true">
+              <div className="flex h-56 flex-col justify-between text-right text-xs tabular-nums text-gray-500 dark:text-gray-400" aria-hidden="true">
                 {[max, max / 2, 0].map((tick) => (
                   <span key={tick} className="-my-2 leading-4">
                     {tick.toLocaleString()}
@@ -164,7 +164,7 @@ export const ActivityChart = <P extends string>({
                     onPointerLeave={() => setSelected(null)}
                     onKeyDown={onKeyDown}
                     onBlur={() => setSelected(null)}
-                    className="relative flex h-44 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+                    className="relative flex h-56 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
                   >
                     <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-gray-200 dark:border-gray-700" />
                     <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-gray-200 dark:border-gray-700" />

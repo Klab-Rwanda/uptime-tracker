@@ -84,6 +84,7 @@ export const ClientDetailsPage = () => {
                 <button type="button" onClick={() => void copyProjectId()} aria-label="Copy project ID" title="Copy project ID" className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700">
                   {copiedProjectId ? <Check size={13} /> : <Copy size={13} />}
                 </button>
+                {copiedProjectId && <span role="status" className="text-xs text-green-700 dark:text-green-400">Copied</span>}
                 <span>· Created {formatDate(client.createdAt)}</span>
               </p>
             </div>

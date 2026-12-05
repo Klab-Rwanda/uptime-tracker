@@ -1,4 +1,3 @@
-import { NavLink } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -9,7 +8,6 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
-  LogOut,
   Server,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -20,6 +18,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useSuperAdmin } from '../../contexts/SuperAdminContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { roleLabel } from '../../features/client/services/organizationsService';
+import { ProfileMenu } from './ProfileMenu';
+import { SidebarNavItem } from './SidebarNavItem';
 
 interface NavItem {
   label: string;
@@ -49,34 +49,37 @@ const ADMIN_ITEMS: NavItem[] = [
 /** Shown only when the backend confirms platform-wide access. */
 const SUPER_ADMIN_ITEMS: NavItem[] = [{ label: 'Super admin', path: '/admin', icon: ShieldCheck }];
 
-export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) => {
-  const { user, signOut } = useAuth();
+export const WorkspaceSidebar = ({ mobileOpen, onClose, collapsed }: { mobileOpen: boolean; onClose: () => void; collapsed: boolean }) => {
+  const { user } = useAuth();
   const { isSuperAdmin } = useSuperAdmin();
   const { organizations, organizationId, role, selectOrganization } = useOrganization();
 
   return (
     <>
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden" onClick={onClose} aria-hidden="true" />
+        <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden" onClick={onClose} aria-hidden="true" />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-200 bg-white transition-transform duration-200 dark:border-gray-700 dark:bg-gray-800 md:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`dashboard-sidebar ${collapsed ? 'sidebar-collapsed' : ''} fixed inset-y-0 left-0 z-50 box-border flex flex-col overflow-x-hidden border-r border-gray-200 bg-white transition-[width,transform] duration-200 ease-in-out dark:border-gray-700 dark:bg-gray-800 lg:translate-x-0 ${
+          mobileOpen ? 'translate-x-0 w-64' : `-translate-x-full w-64 lg:translate-x-0 ${collapsed ? 'lg:w-[76px]' : 'lg:w-64'}`
         }`}
         aria-label="Main navigation"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-5 py-4 dark:border-gray-700">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded bg-indigo-100 text-indigo-600 dark:bg-indigo-900 dark:text-indigo-400">
+        <div className={`flex h-16 shrink-0 items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700 ${collapsed ? 'px-0 lg:justify-center' : 'px-5'}`}>
+          <div className={`flex min-w-0 items-center gap-2 ${collapsed ? 'lg:justify-center' : ''}`}>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
               <Activity size={20} strokeWidth={2.5} />
             </div>
-            <span className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">PulseMonitor</span>
+            <span className={collapsed ? 'lg:hidden' : ''}>
+              <span className="block text-base font-bold tracking-tight text-gray-900 dark:text-white">PulseMonitor</span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">Workspace · {role ? roleLabel(role) : 'Member'}</span>
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 md:hidden"
+            className="rounded-xl p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 lg:hidden"
             aria-label="Close menu"
           >
             <X size={18} />
@@ -84,7 +87,7 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean;
         </div>
 
         {organizations.length > 0 && (
-          <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-700">
+          <div className={`shrink-0 border-b border-gray-100 px-4 py-3 dark:border-gray-700 ${collapsed ? 'lg:hidden' : ''}`}>
             <label htmlFor="org-switcher" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">
               Organization
             </label>
@@ -107,7 +110,7 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean;
           </div>
         )}
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3">
+        <nav className="sidebar-nav min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3">
           {[
             { heading: null, items: NAV_ITEMS },
             { heading: 'Organization', items: ADMIN_ITEMS },
@@ -115,50 +118,28 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose }: { mobileOpen: boolean;
           ].map(({ heading, items }) => (
             <div key={heading ?? 'main'} className={heading ? 'mt-4' : ''}>
               {heading && (
+                collapsed ? <><div key={`${heading}-divider`} className="sidebar-section-divider mx-auto my-3 hidden border-t border-gray-200 dark:border-gray-700 lg:block" /><p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400 lg:hidden">{heading}</p></> :
                 <p className="px-4 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">{heading}</p>
               )}
               <div className="space-y-0.5">
-                {items.map(({ label, path, icon: Icon, end }) => (
-                  <NavLink
+                {items.map(({ label, path, icon, end }) => (
+                  <SidebarNavItem
                     key={path}
-                    to={path}
+                    path={path}
+                    label={label}
+                    icon={icon}
                     end={end}
-                    onClick={onClose}
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-                        isActive
-                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-indigo-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-indigo-400'
-                      }`
-                    }
-                  >
-                    <Icon size={18} strokeWidth={2} />
-                    <span>{label}</span>
-                  </NavLink>
+                    onNavigate={onClose}
+                    collapsed={collapsed}
+                  />
                 ))}
               </div>
             </div>
           ))}
         </nav>
 
-        <div className="border-t border-gray-100 px-4 py-4 dark:border-gray-700">
-          {user && (
-            <div className="mb-3 min-w-0">
-              <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{user.name || user.email}</p>
-              {user.name && user.email && (
-                <p className="truncate text-xs text-gray-500 dark:text-gray-400">{user.email}</p>
-              )}
-              {role && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{roleLabel(role)}</p>}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
-          >
-            <LogOut size={16} strokeWidth={1.5} />
-            Sign out
-          </button>
+        <div className={`sidebar-profile shrink-0 border-t border-gray-100 py-3 dark:border-gray-700 ${collapsed ? 'px-0' : 'px-3'}`}>
+          {user && <ProfileMenu collapsed={collapsed} />}
         </div>
       </aside>
     </>

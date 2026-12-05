@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Check } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import type { Client } from '../types/client.types';
 
 interface ClientTableProps {
@@ -15,27 +14,16 @@ const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wider tex
 const td = 'whitespace-nowrap px-4 py-3 text-sm';
 
 export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete }: ClientTableProps) => {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const copyId = async (id: string) => {
-    try {
-      await navigator.clipboard.writeText(id);
-      setCopiedId(id);
-      window.setTimeout(() => setCopiedId((current) => current === id ? null : current), 1500);
-    } catch { /* Clipboard access may be unavailable outside a secure browser context. */ }
-  };
   return (
   <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
     <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
       <thead className="bg-gray-50 dark:bg-gray-900/50">
         <tr>
           <th scope="col" className={th}>Name</th>
-          <th scope="col" className={th}>Project ID</th>
           <th scope="col" className={th}>URL</th>
           <th scope="col" className={th}>Monitors</th>
           <th scope="col" className={th}>Health</th>
-          <th scope="col" className="relative px-4 py-3">
-            <span className="sr-only">Actions</span>
-          </th>
+          <th scope="col" className={th}>Actions</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-800">
@@ -46,15 +34,7 @@ export const ClientTable = ({ clients, busyId, canEdit = true, onEdit, onDelete 
                 {client.name}
               </Link>
             </td>
-            <td className={`${td} font-mono text-xs text-gray-500 dark:text-gray-400`}>
-              <span className="inline-flex items-center gap-1.5">
-                <span>{client.id}</span>
-                <button type="button" onClick={() => void copyId(client.id)} aria-label={`Copy project ID for ${client.name}`} title="Copy project ID" className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700">
-                  {copiedId === client.id ? <Check size={13} /> : <Copy size={13} />}
-                </button>
-              </span>
-            </td>
-            <td className={`${td} max-w-xs truncate text-gray-600 dark:text-gray-300`} title={client.url ?? undefined}>{client.url || '—'}</td>
+            <td className={`${td} max-w-xs text-gray-600 dark:text-gray-300`} title={client.url ?? undefined}>{client.url ? <a href={client.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"><span className="truncate">{client.url}</span><ExternalLink size={13} className="shrink-0" /></a> : '—'}</td>
             <td className={`${td} text-gray-600 dark:text-gray-300`}>{client.platformCount}</td>
             <td className={td}>
               {client.platformCount === 0 ? (

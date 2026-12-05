@@ -86,7 +86,7 @@ export const UptimeChart = ({ uptime, period }: { uptime: MonitorUptime; period:
 
             {/* One column per bucket; 2px surface gap; square at the baseline, 4px rounded top. */}
             <div
-              className="flex h-12 items-end justify-between gap-[2px]"
+              className="flex h-56 items-end justify-between gap-[2px]"
               role="group"
               aria-label={`Uptime per ${periodInfo.bucketNoun}, oldest to newest. Use arrow keys to inspect.`}
               onMouseLeave={() => setActive(null)}
