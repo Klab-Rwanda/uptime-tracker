@@ -16,6 +16,7 @@ import { adminRoutes } from './features/admin/adminRouter';
 import { AcceptInvitationPage } from './features/admin/pages/AcceptInvitationPage';
 import { LandingPage } from './features/auth/pages/LandingPage';
 import { SdkDocsPage } from './features/landing/SdkDocsPage';
+import { TutorialPage } from './features/landing/TutorialPage';
 import { SuperAdminProvider } from './contexts/SuperAdminContext';
 import { NotFoundPage } from './components/layout/NotFoundPage';
 import { SuperAdminLayout } from './features/super-admin/components/SuperAdminLayout';
@@ -79,6 +80,7 @@ const router = createBrowserRouter([
       { path: 'status/:slug', element: <PublicStatusPage /> },
       // Public developer guide, linked from the landing page footer.
       { path: 'docs/sdk', element: <SdkDocsPage /> },
+      { path: 'docs/tutorial', element: <TutorialPage /> },
       // Invitation links from emails. Several shapes are accepted because the
       // backend's email template decides the exact link format.
       { path: 'invitations/accept', element: acceptInvitation },
