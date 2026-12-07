@@ -31,21 +31,22 @@ const MonitoringPreview = () => (
 );
 
 export const AuthLayout = ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => (
-  <div className="auth-page min-h-screen lg:grid lg:grid-cols-2">
-    <section className="auth-left flex min-h-screen items-center justify-center px-5 py-8 sm:px-8 lg:px-10 xl:px-14">
+  <div className="auth-page relative min-h-screen lg:grid lg:grid-cols-2">
+    {/* Theme switch in the page corner, so both columns start at the same height. */}
+    <ThemeToggle className="absolute right-5 top-5 z-30 sm:right-8 sm:top-6" />
+    <section className="auth-left flex min-h-screen items-center justify-center px-5 pb-8 pt-20 sm:px-8 lg:items-start lg:px-10 lg:pt-16 xl:px-14">
       <div className="w-full max-w-[420px]">
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-8 flex items-center">
           <Link to="/" className="auth-brand inline-flex items-center gap-2.5 rounded-xl" aria-label="PulseMonitor home">
             <Logo size="sm" nameClassName="text-[17px]" />
           </Link>
-          <ThemeToggle />
         </div>
-        <main className="auth-card">{children}</main>
+        <div className="auth-card-stack"><main className="auth-card">{children}</main></div>
         {footer && <footer className="auth-footer">{footer}</footer>}
       </div>
     </section>
 
-    <aside className="auth-aside hidden min-h-screen items-center justify-center px-10 py-12 lg:flex xl:px-14">
+    <aside className="auth-aside hidden min-h-screen items-start justify-center px-10 pb-6 pt-[100px] lg:flex xl:px-14">
       <div className="auth-aside-content relative z-10 w-full max-w-[540px]">
         <h2>Know when your services need attention.</h2>
         <p className="auth-aside-copy">PulseMonitor brings service health, response trends, and incidents together in one place.</p>
