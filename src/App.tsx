@@ -15,6 +15,7 @@ import { PublicStatusPage } from './features/status-pages/pages/PublicStatusPage
 import { adminRoutes } from './features/admin/adminRouter';
 import { AcceptInvitationPage } from './features/admin/pages/AcceptInvitationPage';
 import { LandingPage } from './features/auth/pages/LandingPage';
+import { SdkDocsPage } from './features/landing/SdkDocsPage';
 import { SuperAdminProvider } from './contexts/SuperAdminContext';
 import { NotFoundPage } from './components/layout/NotFoundPage';
 import { SuperAdminLayout } from './features/super-admin/components/SuperAdminLayout';
@@ -76,6 +77,8 @@ const router = createBrowserRouter([
       },
       // Public status page: no sign-in required.
       { path: 'status/:slug', element: <PublicStatusPage /> },
+      // Public developer guide, linked from the landing page footer.
+      { path: 'docs/sdk', element: <SdkDocsPage /> },
       // Invitation links from emails. Several shapes are accepted because the
       // backend's email template decides the exact link format.
       { path: 'invitations/accept', element: acceptInvitation },
