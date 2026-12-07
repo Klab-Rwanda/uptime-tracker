@@ -1,4 +1,5 @@
 import type { PlatformStatus } from '../types/platform.types';
+import { parseTcpTarget } from './tcpHost.mjs';
 
 export const formatDate = (dateString: string): string =>
   new Date(dateString).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -118,9 +119,8 @@ export const validatePlatformForm = (data: {
       errors.acceptedStatusCodes = 'Use 3-digit HTTP codes separated by commas, e.g. 200, 204.';
     }
   } else if (data.checkType === 'tcp') {
-    const match = target.match(/^(.+):(\d{1,5})$/);
     if (!target) errors.url = 'Enter a host and port.';
-    else if (!match || !HOSTNAME.test(match[1].replace(/^\[|\]$/g, '')) || Number(match[2]) < 1 || Number(match[2]) > 65535) {
+    else if (!parseTcpTarget(target)) {
       errors.url = 'Use the format host:port, e.g. db.example.com:5432.';
     }
   } else {

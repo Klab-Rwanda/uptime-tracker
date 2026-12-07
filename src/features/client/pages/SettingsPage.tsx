@@ -8,6 +8,7 @@ import { canManageOrganization, organizationsService, roleLabel } from '../servi
 import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
 import { InlineAlert, PageHeader } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
+import { ThemeToggle } from '../../../components/ui/ThemeToggle';
 
 const APPEARANCE_OPTIONS: { value: Appearance; label: string; icon: React.ElementType }[] = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -139,7 +140,7 @@ export const SettingsPage = () => {
         </Section>
 
         <Section icon={Palette} title="Appearance">
-          <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">Saved on this device.</p>
+          <div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm text-gray-500 dark:text-gray-400">Saved on this device.</p><ThemeToggle /></div>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Theme">
             {APPEARANCE_OPTIONS.map(({ value, label, icon: Icon }) => {
               const selected = appearance === value;

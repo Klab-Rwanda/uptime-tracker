@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, LockKeyhole, LoaderCircle } from 
 import { useAuth } from '../../../contexts/AuthContext';
 import { ApiError, getUserMessage } from '../../../services/apiClient';
 import { AuthLayout } from '../components/AuthLayout';
+import { superAdminApi } from '../../../services/superAdminApi';
 
 const emailMessage = (value: string) => {
   if (!value.trim()) return 'Enter your email address.';
@@ -34,8 +35,20 @@ export const LoginPage = () => {
 
   useEffect(() => clearError(), [clearError]);
   useEffect(() => {
-    if (!isLoading && isAuthenticated) navigate(redirectTo, { replace: true });
-  }, [isLoading, isAuthenticated, navigate, redirectTo]);
+    if (isLoading || !isAuthenticated) return;
+    let current = true;
+    const destination = async () => {
+      if (isSafeInternalPath && fromPath !== '/login' && fromPath !== '/dashboard') return redirectTo;
+      try {
+        await superAdminApi.stats();
+        return '/admin';
+      } catch {
+        return redirectTo;
+      }
+    };
+    void destination().then((path) => { if (current) navigate(path, { replace: true }); });
+    return () => { current = false; };
+  }, [isLoading, isAuthenticated, isSafeInternalPath, fromPath, navigate, redirectTo]);
 
   const validate = () => {
     const errors: { email?: string; password?: string } = {};
@@ -56,7 +69,6 @@ export const LoginPage = () => {
 
     try {
       await login({ email: email.trim(), password });
-      navigate(redirectTo, { replace: true });
     } catch (error) {
       const genericCredentialError = error instanceof ApiError && error.status === 401 && error.code !== 'email_not_verified';
       setSubmitError(genericCredentialError ? 'Email or password is incorrect' : getUserMessage(error, 'We could not sign you in. Check your connection and try again.'));

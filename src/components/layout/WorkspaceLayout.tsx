@@ -26,12 +26,12 @@ export const WorkspaceLayout = () => {
   return (
     <OrganizationProvider>
       <RealtimeProvider>
-      <div className="dashboard-app min-h-screen bg-gray-50 dark:bg-gray-900">
+      <div className="dashboard-app flex h-dvh min-h-0 overflow-hidden bg-gray-50 dark:bg-gray-900">
         <WorkspaceSidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} collapsed={sidebarCollapsed} />
-        <div className={`transition-[padding] duration-200 ease-in-out ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'}`}>
+        <div className={`flex h-full min-h-0 min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-in-out ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'}`}>
           <WorkspaceTopNav onOpenMenu={() => setMobileNavOpen(true)} onToggleSidebar={() => setSidebarCollapsed((value) => !value)} sidebarCollapsed={sidebarCollapsed} />
-          <main className="dashboard-main min-h-[calc(100vh-57px)]">
-            <div className="dashboard-shell">
+          <main className="dashboard-main min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
+            <div className="dashboard-shell pt-3 sm:pt-5 lg:pt-6">
               <OrganizationGate><div key={location.pathname} className="dashboard-route-enter"><Outlet /></div></OrganizationGate>
             </div>
           </main>

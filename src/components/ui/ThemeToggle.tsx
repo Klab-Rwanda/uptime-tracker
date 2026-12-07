@@ -1,20 +1,22 @@
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
 
-/** One-click switch between light and dark mode. */
+/** Shared theme button used across public, auth, and dashboard layouts. */
 export const ThemeToggle = ({ className = '' }: { className?: string }) => {
   const { isDark, setAppearance } = useTheme();
   const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const Icon = isDark ? Moon : Sun;
 
   return (
     <button
       type="button"
       onClick={() => setAppearance(isDark ? 'light' : 'dark')}
       aria-label={label}
+      aria-pressed={isDark}
       title={label}
-      className={`flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-600 transition-colors hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 ${className}`}
+      className={`theme-toggle-button inline-flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-lg border shadow-sm transition-colors focus-visible:outline-none ${className}`}
     >
-      {isDark ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
+      <Icon aria-hidden="true" className="theme-toggle-icon" size={19} strokeWidth={1.8} />
     </button>
   );
 };

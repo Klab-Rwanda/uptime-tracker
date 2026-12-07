@@ -70,23 +70,23 @@ export const WorkspaceTopNav = ({ onOpenMenu, onToggleSidebar, sidebarCollapsed 
 
   return (
     <header className="dashboard-topbar sticky top-0 z-30 border-b border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800">
-      <div className="flex h-16 items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={onToggleSidebar} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="hidden rounded-lg p-2 text-gray-600 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300 dark:hover:bg-gray-700 lg:inline-flex">
+      <div className="dashboard-topbar-inner flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="dashboard-topbar-group flex h-11 items-center gap-3">
+          <button type="button" onClick={onToggleSidebar} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="hidden h-11 min-h-11 items-center justify-center rounded-lg p-2 leading-none text-gray-600 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300 dark:hover:bg-gray-700 lg:inline-flex">
             {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
           <button
             type="button"
             onClick={onOpenMenu}
-            className="rounded-xl p-1.5 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 lg:hidden"
+            className="inline-flex h-11 min-h-11 items-center justify-center rounded-xl p-1.5 leading-none text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 lg:hidden"
             aria-label="Open menu"
           >
             <Menu size={20} />
           </button>
-          <span className="text-sm font-semibold text-gray-900 dark:text-white">Workspace / {title}</span>
+          <span className="inline-flex h-11 items-center text-sm font-semibold leading-none text-gray-900 dark:text-white">Workspace / {title}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="dashboard-topbar-group flex h-11 items-center gap-2">
         <LiveStatusIndicator />
         <ThemeToggle />
         <Link

@@ -20,19 +20,11 @@ const getSystemDark = (): boolean => {
 const applyAppearance = (appearance: Appearance) => {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const dark = appearance === 'dark' || (appearance === 'system' && getSystemDark());
 
-  if (appearance === 'dark') {
-    root.classList.add('dark');
-  } else if (appearance === 'light') {
-    root.classList.remove('dark');
-  } else {
-    // system
-    if (getSystemDark()) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-  }
+  root.classList.toggle('dark', dark);
+  root.dataset.theme = dark ? 'dark' : 'light';
+  root.style.colorScheme = dark ? 'dark' : 'light';
 };
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -41,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const saved = localStorage.getItem(STORAGE_KEY);
     return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
   });
-  const [isDark, setIsDark] = useState(false);
+  const [isDark, setIsDark] = useState(() => appearance === 'dark' || (appearance === 'system' && getSystemDark()));
 
   // Apply appearance whenever it changes
   useEffect(() => {
@@ -67,6 +59,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [appearance]);
 
   const setAppearance = useCallback((next: Appearance) => {
+    applyAppearance(next);
+    setIsDark(next === 'dark' || (next === 'system' && getSystemDark()));
     setAppearanceState(next);
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, next);

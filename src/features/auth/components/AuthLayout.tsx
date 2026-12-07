@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Activity, ArrowUpRight, Check, Globe2, LineChart, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Check, Globe2, LineChart, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ThemeToggle } from '../../../components/ui/ThemeToggle';
+import { Logo } from '../../../components/ui/Logo';
 
 const BENEFITS = [
   { icon: Globe2, text: 'Check websites and APIs from one workspace.' },
@@ -35,10 +36,9 @@ export const AuthLayout = ({ children, footer }: { children: ReactNode; footer?:
       <div className="w-full max-w-[420px]">
         <div className="mb-8 flex items-center justify-between">
           <Link to="/" className="auth-brand inline-flex items-center gap-2.5 rounded-xl" aria-label="PulseMonitor home">
-            <span className="auth-brand-mark"><Activity size={20} strokeWidth={2.25} /></span>
-            <span>PulseMonitor</span>
+            <Logo size="sm" nameClassName="text-[17px]" />
           </Link>
-          <ThemeToggle className="auth-theme-toggle" />
+          <ThemeToggle />
         </div>
         <main className="auth-card">{children}</main>
         {footer && <footer className="auth-footer">{footer}</footer>}
@@ -47,7 +47,6 @@ export const AuthLayout = ({ children, footer }: { children: ReactNode; footer?:
 
     <aside className="auth-aside hidden min-h-screen items-center justify-center px-10 py-12 lg:flex xl:px-14">
       <div className="auth-aside-content relative z-10 w-full max-w-[540px]">
-        <div className="auth-aside-kicker"><span className="auth-aside-kicker-dot" />Monitoring, made clear</div>
         <h2>Know when your services need attention.</h2>
         <p className="auth-aside-copy">PulseMonitor brings service health, response trends, and incidents together in one place.</p>
         <ul className="auth-benefits">

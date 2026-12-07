@@ -7,7 +7,7 @@ const DURATION_MS = 1000;
  * to the new one when it changes. Shows the number straight away for people who
  * ask their device for less motion. Screen readers only get the real value.
  */
-export const CountUp = ({ value }: { value: number }) => {
+export const CountUp = ({ value, decimals = 0 }: { value: number; decimals?: number }) => {
   const [shown, setShown] = useState(0);
   const current = useRef(0);
 
@@ -28,17 +28,23 @@ export const CountUp = ({ value }: { value: number }) => {
       startedAt ??= now;
       const progress = Math.min(1, (now - startedAt) / DURATION_MS);
       const eased = 1 - (1 - progress) ** 3; // fast at first, then settles
-      show(progress === 1 ? value : Math.round(from + (value - from) * eased));
+      const precision = 10 ** decimals;
+      show(progress === 1 ? value : Math.round((from + (value - from) * eased) * precision) / precision);
       if (progress < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [value]);
+  }, [value, decimals]);
+
+  const format = (number: number) => number.toLocaleString(undefined, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 
   return (
     <>
-      <span aria-hidden="true">{shown.toLocaleString()}</span>
-      <span className="sr-only">{value.toLocaleString()}</span>
+      <span aria-hidden="true">{format(shown)}</span>
+      <span className="sr-only">{format(value)}</span>
     </>
   );
 };

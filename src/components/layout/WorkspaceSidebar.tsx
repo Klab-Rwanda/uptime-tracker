@@ -9,7 +9,6 @@ import {
   KeyRound,
   LayoutDashboard,
   Server,
-  Settings as SettingsIcon,
   ShieldCheck,
   Users,
   X,
@@ -20,6 +19,7 @@ import { useOrganization } from '../../contexts/OrganizationContext';
 import { roleLabel } from '../../features/client/services/organizationsService';
 import { ProfileMenu } from './ProfileMenu';
 import { SidebarNavItem } from './SidebarNavItem';
+import { Logo } from '../ui/Logo';
 
 interface NavItem {
   label: string;
@@ -43,7 +43,6 @@ const ADMIN_ITEMS: NavItem[] = [
   { label: 'Team', path: '/company/team', icon: Users },
   { label: 'API keys', path: '/api-keys', icon: KeyRound },
   { label: 'Activity log', path: '/activity', icon: History },
-  { label: 'Settings', path: '/settings', icon: SettingsIcon },
 ];
 
 /** Shown only when the backend confirms platform-wide access. */
@@ -66,15 +65,13 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose, collapsed }: { mobileOpe
         }`}
         aria-label="Main navigation"
       >
-        <div className={`flex h-16 shrink-0 items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700 ${collapsed ? 'px-0 lg:justify-center' : 'px-5'}`}>
-          <div className={`flex min-w-0 items-center gap-2 ${collapsed ? 'lg:justify-center' : ''}`}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <Activity size={20} strokeWidth={2.5} />
+        <div className={`flex h-16 shrink-0 items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-700 ${collapsed ? 'px-5 lg:justify-center lg:px-0' : 'px-5'}`}>
+          <div className={`flex min-w-0 items-center gap-2.5 ${collapsed ? 'lg:justify-center' : ''}`}>
+            <Logo size="sm" showName={false} />
+            <div className={`min-w-0 leading-tight ${collapsed ? 'lg:hidden' : ''}`}>
+              <span className="pulsemonitor-wordmark block truncate text-base font-bold tracking-tight text-gray-900 dark:text-white">PulseMonitor</span>
+              <span className="block truncate text-xs text-gray-500 dark:text-gray-400">Workspace · {role ? roleLabel(role) : 'Member'}</span>
             </div>
-            <span className={collapsed ? 'lg:hidden' : ''}>
-              <span className="block text-base font-bold tracking-tight text-gray-900 dark:text-white">PulseMonitor</span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400">Workspace · {role ? roleLabel(role) : 'Member'}</span>
-            </span>
           </div>
           <button
             type="button"

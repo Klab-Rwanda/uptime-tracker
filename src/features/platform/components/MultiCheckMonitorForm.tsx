@@ -14,6 +14,7 @@ import { getUserMessage } from '../../../services/apiClient';
 import { apiKeysApi, type ApiKey } from '../../../services/monitoringApi';
 import { useApiData } from '../../../hooks/useApiData';
 import { requireOrganizationId } from '../../../services/organizationStore';
+import { getProjectHost } from '../utils/tcpHost.mjs';
 
 type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
 const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
@@ -24,11 +25,6 @@ const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
 ];
 const ADVANCED_RETRIES = [0, 1, 2, 3, 5, 10];
 const RETRY_INTERVALS = [10, 30, 60, 120, 300];
-
-const getProjectHost = (url: string | null | undefined) => {
-  if (!url) return '';
-  try { return new URL(url).hostname; } catch { return ''; }
-};
 
 const validProjectUrl = (url: string | null | undefined) => {
   if (!url) return false;
