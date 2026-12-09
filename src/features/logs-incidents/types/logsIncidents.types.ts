@@ -39,7 +39,8 @@ export interface Incident {
   id: string;
   title: string;
   cause: string | null;
-  platformId: string;
+  platformId: string | null;
+  projectId?: string | null;
   platformName: string | null;
   status: IncidentStatus;
   startTime: string;

@@ -17,9 +17,11 @@ export const useIncident = (incidentId: string) => {
       // Checks from 15 minutes before the incident until it recovered (or now).
       const since = new Date(new Date(incident.startTime).getTime() - 15 * 60_000).toISOString();
       const until = incident.recoveryTime ?? undefined;
-      const relatedLogs = await logsService
-        .getLogsForPlatform(incident.platformId, since, until, incident.platformName)
-        .catch(() => [] as Log[]);
+      const relatedLogs = incident.platformId
+        ? await logsService
+            .getLogsForPlatform(incident.platformId, since, until, incident.platformName)
+            .catch(() => [] as Log[])
+        : [];
       return { incident, relatedLogs };
     },
     [incidentId],

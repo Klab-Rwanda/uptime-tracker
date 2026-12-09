@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pause, Pencil, Play, RefreshCw, Trash2, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Pause, Pencil, Play, RefreshCw, Trash2, Zap } from 'lucide-react';
 import { usePlatform } from '../hooks/usePlatform';
 import { platformService } from '../services/platformService';
 import { platformDetailsService } from '../services/platformDetailsService';
@@ -20,6 +20,7 @@ import { canEdit } from '../../client/services/organizationsService';
 import { getUserMessage } from '../../../services/apiClient';
 import { ErrorState, InlineAlert, LoadingState } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
+import { monitorsApi } from '../../../services/monitoringApi';
 
 const Detail = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div>
@@ -35,6 +36,10 @@ export const PlatformDetailsPage = () => {
   const editable = canEdit(role);
 
   const { platform, loading, error, reload } = usePlatform(platformId);
+  const heartbeat = useApiData(() => monitorsApi.get(platformId), [platformId], {
+    enabled: Boolean(platformId && (platform?.type === 'push' || platform?.type === 'sdk')),
+    errorMessage: 'We could not load the heartbeat URL for this monitor.',
+  });
   const checks = useApiData(() => platformDetailsService.getCheckSummary(platformId), [platformId], {
     enabled: Boolean(platformId),
     errorMessage: 'We could not load the check history for this platform.',
@@ -54,9 +59,23 @@ export const PlatformDetailsPage = () => {
   // null data (endpoint not available) falls back to stats from recent checks.
   const hasUptime = !uptime.loading && !uptime.error && uptime.data !== null;
   const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [heartbeatCopied, setHeartbeatCopied] = useState(false);
+  const [heartbeatCopyError, setHeartbeatCopyError] = useState<string | null>(null);
 
   const refreshAll = async () => {
     await Promise.all([reload(), checks.reload()]);
+  };
+
+  const copyHeartbeatUrl = async () => {
+    const url = heartbeat.data?.heartbeat_url;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setHeartbeatCopied(true);
+      setHeartbeatCopyError(null);
+    } catch {
+      setHeartbeatCopyError('Copying failed. Select the URL and copy it manually.');
+    }
   };
 
   const run = async (key: string, action: () => Promise<{ tone: 'success' | 'error' | 'info'; text: string } | void>, failure: string) => {
@@ -225,6 +244,34 @@ export const PlatformDetailsPage = () => {
             <Detail label="Last checked">{platform.lastChecked ? formatDateTime(platform.lastChecked) : 'Not checked yet'}</Detail>
           </dl>
         </section>
+
+        {(platform.type === 'push' || platform.type === 'sdk') && (
+          <section className={`${cardClass} p-6`}>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">SDK heartbeat URL</h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Call this URL periodically from your monitored application to report a heartbeat. Keep it secret.</p>
+            {heartbeat.loading ? (
+              <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">Loading heartbeat URL…</p>
+            ) : heartbeat.error ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-red-600 dark:text-red-400">{heartbeat.error}</p>
+                <button type="button" onClick={() => void heartbeat.reload()} className={buttonClasses.secondary}>Retry</button>
+              </div>
+            ) : heartbeat.data?.heartbeat_url ? (
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <code className="min-w-0 flex-1 select-all break-all rounded-md bg-gray-50 px-3 py-2 font-mono text-sm text-gray-900 dark:bg-gray-900 dark:text-gray-100">{heartbeat.data.heartbeat_url}</code>
+                  <button type="button" onClick={() => void copyHeartbeatUrl()} className={buttonClasses.secondary}>{heartbeatCopied ? <Check size={15} /> : <Copy size={15} />}{heartbeatCopied ? 'Copied' : 'Copy'}</button>
+                </div>
+                {heartbeatCopyError && <p className="text-sm text-red-600 dark:text-red-400">{heartbeatCopyError}</p>}
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-red-600 dark:text-red-400">The API did not return a heartbeat URL for this SDK monitor.</p>
+                <button type="button" onClick={() => void heartbeat.reload()} className={buttonClasses.secondary}>Retry</button>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className={`${cardClass} p-6`}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

@@ -30,6 +30,7 @@ export interface ApiMonitor {
   is_active: boolean;
   push_token?: string | null;
   push_path?: string | null;
+  heartbeat_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,7 +130,8 @@ export type IncidentApiStatus = 'open' | 'acknowledged' | 'resolved';
 export interface ApiIncident {
   id: string;
   organization_id: string;
-  monitor_id: string;
+  monitor_id: string | null;
+  project_id?: string | null;
   status: IncidentApiStatus | string;
   title: string;
   cause: string | null;

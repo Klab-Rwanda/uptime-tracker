@@ -1,5 +1,6 @@
 import { RouteObject } from 'react-router-dom';
 import {
+  ActiveIncidentsPage,
   LogsListPage,
   IncidentsListPage,
   IncidentDetailsPage,
@@ -10,6 +11,10 @@ import {
  * All logs/incidents routes are defined here and kept feature-scoped.
  */
 export const logsIncidentsRoutes: RouteObject[] = [
+  {
+    path: '/incidents/active',
+    element: <ActiveIncidentsPage />,
+  },
   {
     path: '/logs',
     element: <LogsListPage />,

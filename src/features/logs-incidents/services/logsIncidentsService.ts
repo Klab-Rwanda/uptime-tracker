@@ -183,7 +183,8 @@ export const toIncident = (incident: ApiIncident, names: Map<string, string> = n
     title: incident.title,
     cause: incident.cause,
     platformId: incident.monitor_id,
-    platformName: names.get(incident.monitor_id) ?? null,
+    projectId: incident.project_id ?? null,
+    platformName: incident.monitor_id ? names.get(incident.monitor_id) ?? null : null,
     status: normalizeStatus(incident.status),
     startTime: incident.started_at,
     acknowledgedTime: incident.acknowledged_at,
@@ -195,7 +196,7 @@ export const toIncident = (incident: ApiIncident, names: Map<string, string> = n
 };
 
 const toIncidentDetail = (incident: ApiIncidentDetail, name: string | null): IncidentDetail => ({
-  ...toIncident(incident, new Map(name ? [[incident.monitor_id, name]] : [])),
+  ...toIncident(incident, new Map(name && incident.monitor_id ? [[incident.monitor_id, name]] : [])),
   timeline: [...(incident.timeline ?? [])]
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
     .map((event) => ({ id: event.id, type: event.type, message: event.message, createdAt: event.created_at })),
@@ -223,6 +224,15 @@ const lookupPlatformName = async (monitorId: string) => {
 };
 
 export const incidentsService = {
+  getActiveIncidents: async (organizationId: string): Promise<Incident[]> => {
+    const [incidents, monitors] = await Promise.all([
+      incidentsApi.list(organizationId, { status: 'active', limit: 50 }),
+      monitorsApi.list(organizationId).catch(() => [] as ApiMonitor[]),
+    ]);
+    const names = monitorNames(monitors);
+    return incidents.map((incident) => toIncident(incident, names));
+  },
+
   getIncidents: async (filters: IncidentFilters = {}): Promise<IncidentListResponse> => {
     const all = await listAllIncidents({ status: filters.status, platformId: filters.platformId });
     const search = filters.search?.trim().toLowerCase();
@@ -236,7 +246,7 @@ export const incidentsService = {
 
   getIncidentById: async (id: string): Promise<IncidentDetail> => {
     const incident = await incidentsApi.get(id);
-    return toIncidentDetail(incident, await lookupPlatformName(incident.monitor_id));
+    return toIncidentDetail(incident, incident.monitor_id ? await lookupPlatformName(incident.monitor_id) : null);
   },
 
   acknowledgeIncident: async (id: string) => {

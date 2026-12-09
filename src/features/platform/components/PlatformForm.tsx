@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { CheckType, PlatformFormData } from '../types/platform.types';
 import { CHECK_TYPES, INTERVAL_OPTIONS, TIMEOUT_OPTIONS, validatePlatformForm } from '../utils/platform.utils';
 import { ClientSelect } from './ClientSelect';
 import { useChannels } from '../../notifications/hooks/useChannels';
+import { useOrganizationOwnerEmail } from '../../notifications/hooks/useOrganizationOwnerEmail';
+import { notificationsService } from '../../notifications/services/notificationsService';
 import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
 import { InlineAlert } from '../../../components/ui/Feedback';
 import { buttonClasses, inputClass } from '../../../components/ui/styles';
@@ -76,6 +78,23 @@ export const PlatformForm = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { channels, loading: channelsLoading } = useChannels();
+  const ownerEmail = useOrganizationOwnerEmail();
+  const hasInitialData = Boolean(initialData);
+  const initialNotificationChannelIds = initialData?.notificationChannelIds;
+  const [emailEnabled, setEmailEnabled] = useState(!hasInitialData);
+  const [emailRecipient, setEmailRecipient] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
+  const emailSettingsInitialized = useRef(false);
+
+  useEffect(() => {
+    if (channelsLoading) return;
+    const selectedEmail = channels.find((channel) => channel.type === 'email' && initialNotificationChannelIds?.includes(channel.id));
+    if (!emailSettingsInitialized.current) {
+      if (hasInitialData) setEmailEnabled(Boolean(selectedEmail));
+      emailSettingsInitialized.current = true;
+    }
+    if (!emailTouched) setEmailRecipient(selectedEmail?.destination ?? ownerEmail);
+  }, [channels, channelsLoading, emailTouched, hasInitialData, initialNotificationChannelIds, ownerEmail]);
 
   const update = <K extends keyof PlatformFormData>(field: K, value: PlatformFormData[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -103,10 +122,28 @@ export const PlatformForm = ({
     setErrors(validationErrors);
     if (validationErrors.acceptedStatusCodes) setShowAdvanced(true);
     if (!valid || (requireProject && !formData.clientId)) return;
+    const emailChannels = channels.filter((channel) => channel.type === 'email');
+    const selectedEmailChannels = emailChannels.filter((channel) => formData.notificationChannelIds.includes(channel.id));
+    const preserveSavedEmailChannels = emailEnabled && !emailTouched && selectedEmailChannels.length > 0;
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRecipient.trim());
+    if (emailEnabled && !preserveSavedEmailChannels && !validEmail) {
+      setErrors((previous) => ({ ...previous, emailRecipient: 'Enter a valid email address.' }));
+      return;
+    }
 
     setSaving(true);
     try {
-      await onSubmit(formData);
+      const notificationChannelIds = formData.notificationChannelIds.filter((id) => !emailChannels.some((channel) => channel.id === id));
+      if (emailEnabled) {
+        if (selectedEmailChannels.length > 0 && !emailTouched) {
+          notificationChannelIds.push(...selectedEmailChannels.map((channel) => channel.id));
+        } else {
+          const matchingEmail = selectedEmailChannels.find((channel) => channel.destination?.toLowerCase() === emailRecipient.trim().toLowerCase());
+          const emailChannel = matchingEmail ?? await notificationsService.getOrCreateEmailChannel(emailRecipient);
+          notificationChannelIds.push(emailChannel.id);
+        }
+      }
+      await onSubmit({ ...formData, notificationChannelIds });
     } catch (err) {
       const fieldErrors = getFieldErrors(err, API_FIELD_MAP);
       if (Object.keys(fieldErrors).length > 0) {
@@ -359,11 +396,22 @@ export const PlatformForm = ({
 
       <fieldset>
         <legend className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Send alerts to</legend>
+        <div className="mb-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-gray-900 dark:text-white">
+            <input type="checkbox" checked={emailEnabled} onChange={(event) => setEmailEnabled(event.target.checked)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
+            Email
+          </label>
+          {emailEnabled && <div className="mt-3">
+            <label htmlFor="monitor-alert-email" className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">Alert email</label>
+            <input id="monitor-alert-email" type="email" value={emailRecipient} onChange={(event) => { setEmailRecipient(event.target.value); setEmailTouched(true); setErrors((previous) => ({ ...previous, emailRecipient: '' })); }} className={inputClass} required aria-invalid={Boolean(errors.emailRecipient)} />
+            {errors.emailRecipient && <p className="mt-1 text-xs text-red-600">{errors.emailRecipient}</p>}
+          </div>}
+        </div>
         {channelsLoading ? (
           <p className="text-sm text-gray-500">Loading alert channels…</p>
-        ) : channels.length === 0 ? (
+        ) : channels.every((channel) => channel.type === 'email') ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            No alert channels yet.{' '}
+            No other alert channels yet.{' '}
             <Link to="/notifications/preferences" className="font-medium text-indigo-600 hover:text-indigo-500">
               Set one up
             </Link>{' '}
@@ -371,7 +419,7 @@ export const PlatformForm = ({
           </p>
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">
-            {channels.map((channel) => (
+            {channels.filter((channel) => channel.type !== 'email').map((channel) => (
               <label
                 key={channel.id}
                 className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"

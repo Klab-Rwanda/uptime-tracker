@@ -45,10 +45,6 @@ export const LandingFaq = ({ arrival = false, eyebrow }: { arrival?: boolean; ey
       <div className="scroll-reveal lg:col-span-4">
         {eyebrow}
         <h2 id="faq-heading" className="landing-section-heading mt-4 text-[30px] font-bold leading-tight tracking-[-0.03em] text-[var(--pm-ink)] sm:text-[38px]">Questions, answered.</h2>
-        <p className="mt-4 text-pretty text-[15px] leading-7 text-[var(--pm-body)]">
-          Something missing?{' '}
-          <a href="https://github.com/Klab-Rwanda/uptime-tracker/issues" target="_blank" rel="noreferrer" className="landing-focus rounded font-semibold text-[var(--pm-blue)] underline-offset-4 hover:underline">Ask us on GitHub</a>.
-        </p>
       </div>
       <div className="scroll-reveal divide-y divide-[var(--pm-border)] border-y border-[var(--pm-border)] lg:col-span-8">
         {QUESTIONS.map(({ question, answer }) => (

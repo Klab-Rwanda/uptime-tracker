@@ -20,7 +20,6 @@ import { selectClass } from '../../../components/ui/Pagination';
 const INVITE_ROLES = [
   { value: 'viewer', label: 'Viewer', description: 'Can view platforms, incidents, logs and notifications.' },
   { value: 'editor', label: 'Editor', description: 'Viewer access plus managing platforms, clients and incidents.' },
-  { value: 'admin', label: 'Administrator', description: 'Editor access plus organization settings and team management.' },
 ];
 
 const ROLE_BADGE: Record<string, string> = {

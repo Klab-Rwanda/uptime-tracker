@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, X } from 'lucide-react';
 import { useRealtimeEvent } from '../../contexts/RealtimeContext';
 import { LIVE, type RealtimeEvent } from '../../services/realtimeEvents';
+import { hasIncidentBeenShown, markIncidentAsShown } from '../../features/logs-incidents/services/incidentNotificationState';
 
 interface Toast {
   key: string;
@@ -45,6 +46,12 @@ export const LiveIncidentToasts = () => {
   useRealtimeEvent(
     LIVE.incidents,
     (event) => {
+      const incidentId = text(event.data?.incident_id) ?? text(event.data?.id);
+      if (event.type === 'incident.opened' && incidentId) {
+        const organizationId = event.organization_id ?? '';
+        if (hasIncidentBeenShown(organizationId, incidentId)) return;
+        markIncidentAsShown(organizationId, incidentId);
+      }
       const toast = toToast(event);
       setToasts((prev) => [toast, ...prev.filter((t) => t.key !== toast.key)].slice(0, MAX_TOASTS));
       setTimeout(() => dismiss(toast.key), AUTO_DISMISS_MS);

@@ -293,6 +293,15 @@ export const notificationsService = {
     return channels.map(toChannel).sort((a, b) => a.name.localeCompare(b.name));
   },
 
+  getOrCreateEmailChannel: async (destination: string): Promise<NotificationChannel> => {
+    const value = destination.trim();
+    const existing = (await notificationsService.getChannels()).find(
+      (channel) => channel.type === 'email' && channel.destination?.toLowerCase() === value.toLowerCase(),
+    );
+    if (existing) return existing;
+    return notificationsService.createChannel({ name: `Email alerts for ${value}`, type: 'email', destination: value });
+  },
+
   createChannel: async (data: ChannelFormData): Promise<NotificationChannel> => {
     const organizationId = requireOrganizationId();
     if (!data.name.trim()) throw new UserFacingError('Give this channel a name.');

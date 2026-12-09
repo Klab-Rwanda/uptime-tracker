@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom';
 import { Check, ChevronDown, Copy } from 'lucide-react';
 import type { Client } from '../../client/types/client.types';
 import { useChannels } from '../../notifications/hooks/useChannels';
+import { useOrganizationOwnerEmail } from '../../notifications/hooks/useOrganizationOwnerEmail';
+import { notificationsService } from '../../notifications/services/notificationsService';
 import { InlineAlert } from '../../../components/ui/Feedback';
 import { buttonClasses, inputClass } from '../../../components/ui/styles';
 import { selectClass } from '../../../components/ui/Pagination';
 import { INTERVAL_OPTIONS, TIMEOUT_OPTIONS } from '../utils/platform.utils';
 import { useAllPlatforms } from '../hooks/usePlatforms';
 import { platformService } from '../services/platformService';
-import type { ApiMonitorBatchItem } from '../../../services/monitoringApi';
+import { monitorsApi, type ApiMonitorBatchItem } from '../../../services/monitoringApi';
 import { getUserMessage } from '../../../services/apiClient';
 import { apiKeysApi, type ApiKey } from '../../../services/monitoringApi';
 import { useApiData } from '../../../hooks/useApiData';
@@ -61,8 +63,15 @@ export function MultiCheckMonitorForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedApiKeyId, setSelectedApiKeyId] = useState('');
-  const [createdHeartbeatToken, setCreatedHeartbeatToken] = useState<string | null>(null);
-  const [tokenCopied, setTokenCopied] = useState(false);
+  const [createdHeartbeatUrl, setCreatedHeartbeatUrl] = useState<string | null>(null);
+  const [createdSdkMonitorId, setCreatedSdkMonitorId] = useState<string | null>(null);
+  const [heartbeatLoading, setHeartbeatLoading] = useState(false);
+  const [heartbeatError, setHeartbeatError] = useState<string | null>(null);
+  const [heartbeatCopied, setHeartbeatCopied] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const [emailRecipient, setEmailRecipient] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
+  const ownerEmail = useOrganizationOwnerEmail();
   const { channels, loading: channelsLoading } = useChannels();
   const { platforms: existingMonitors, loading: monitorsLoading, error: monitorsError } = useAllPlatforms();
   const { data: apiKeysData, loading: apiKeysLoading, error: apiKeysError, reload: reloadApiKeys } = useApiData(
@@ -71,6 +80,10 @@ export function MultiCheckMonitorForm({
     { errorMessage: 'We could not load API keys. Please try again.' },
   );
   const apiKeys = apiKeysData ?? [];
+
+  useEffect(() => {
+    if (!emailTouched) setEmailRecipient(ownerEmail);
+  }, [emailTouched, ownerEmail]);
 
   useEffect(() => {
     if (apiKeysLoading || !apiKeysData) return;
@@ -95,6 +108,7 @@ export function MultiCheckMonitorForm({
   const selectedApiKey = apiKeys.find((key) => key.id === selectedApiKeyId);
   const validApiKey = !sdkSelected || Boolean(selectedApiKey);
   const canStart = Boolean(projectId && projectUrlIsValid && validName && validChecks && validApiKey && (!sdkSelected || (!apiKeysLoading && !apiKeysError && apiKeys.length > 0)) && !monitorsLoading && !monitorsError);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRecipient.trim());
 
   const updateCheck = (check: CheckType, checked: boolean) => {
     setCheckTypes((current) => checked
@@ -114,60 +128,76 @@ export function MultiCheckMonitorForm({
     event.preventDefault();
     if (!canStart) return;
     if (!project) return;
+    if (emailEnabled && !validEmail) {
+      setNotice('Enter a valid email address for alerts.');
+      return;
+    }
     setNotice(null);
     setSaving(true);
-    const monitors: ApiMonitorBatchItem[] = CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => {
-      const type: ApiMonitorBatchItem['type'] = id === 'http'
-        ? (project.url?.trim().toLowerCase().startsWith('https://') ? 'https' : 'http')
-        : id === 'sdk' ? 'sdk' : id;
-      return {
-        type,
-        name: `${monitorName.trim()} - ${suffix}`,
-        port: id === 'tcp' ? portNumber : undefined,
-        api_key_id: id === 'sdk' ? selectedApiKeyId : undefined,
-        interval_seconds: interval,
-        timeout_seconds: timeout,
-        retries,
-        retry_interval_seconds: retryInterval,
-        method: id === 'http' ? method : undefined,
-        accepted_status_codes: id === 'http' ? acceptedCodes.split(/[\s,]+/).filter(Boolean).map(Number) : undefined,
-        expected_keyword: id === 'http' ? (expectedKeyword.trim() || null) : undefined,
-        notification_channel_ids: channelIds,
-      };
-    });
+    let monitorsCreated = false;
     try {
+      const emailChannel = emailEnabled ? await notificationsService.getOrCreateEmailChannel(emailRecipient) : null;
+      const notificationChannelIds = emailChannel ? [...channelIds, emailChannel.id] : channelIds;
+      const monitors: ApiMonitorBatchItem[] = CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ id, suffix }) => {
+        const type: ApiMonitorBatchItem['type'] = id === 'http'
+          ? (project.url?.trim().toLowerCase().startsWith('https://') ? 'https' : 'http')
+          : id === 'sdk' ? 'sdk' : id;
+        return {
+          type,
+          name: `${monitorName.trim()} - ${suffix}`,
+          port: id === 'tcp' ? portNumber : undefined,
+          api_key_id: id === 'sdk' ? selectedApiKeyId : undefined,
+          interval_seconds: interval,
+          timeout_seconds: timeout,
+          retries,
+          retry_interval_seconds: retryInterval,
+          method: id === 'http' ? method : undefined,
+          accepted_status_codes: id === 'http' ? acceptedCodes.split(/[\s,]+/).filter(Boolean).map(Number) : undefined,
+          expected_keyword: id === 'http' ? (expectedKeyword.trim() || null) : undefined,
+          notification_channel_ids: notificationChannelIds,
+        };
+      });
       const created = await platformService.createBatch(project.id, monitors);
+      monitorsCreated = true;
       const sdkMonitor = created.find((monitor) => monitor.type === 'sdk' || monitor.type === 'push');
-      if (sdkSelected && sdkMonitor?.push_token) {
-        setCreatedHeartbeatToken(sdkMonitor.push_token);
-        setTokenCopied(false);
+      if (sdkSelected && sdkMonitor) {
+        setCreatedSdkMonitorId(sdkMonitor.id);
+        setHeartbeatLoading(true);
+        setHeartbeatError(null);
+        const heartbeatUrl = sdkMonitor.heartbeat_url ?? (await monitorsApi.get(sdkMonitor.id)).heartbeat_url;
+        if (heartbeatUrl) setCreatedHeartbeatUrl(heartbeatUrl);
+        else setHeartbeatError('The API did not return a heartbeat URL for this SDK monitor.');
+        setHeartbeatCopied(false);
       } else if (sdkSelected) {
-        setNotice('The SDK monitor was created, but the API did not return a heartbeat token.');
+        setCreatedSdkMonitorId('created');
+        setHeartbeatError('The API did not return the created SDK monitor.');
       } else {
         onCreated(project.id);
       }
     } catch (error) {
-      setNotice(getUserMessage(error, 'We could not create these monitors. No monitors were created because the batch is transactional.'));
+      if (sdkSelected && monitorsCreated) setHeartbeatError(getUserMessage(error, 'We could not load the heartbeat URL.'));
+      else setNotice(getUserMessage(error, 'We could not create these monitors. No monitors were created because the batch is transactional.'));
     } finally {
+      setHeartbeatLoading(false);
       setSaving(false);
     }
   };
 
-  const copyHeartbeatToken = async () => {
-    if (!createdHeartbeatToken) return;
+  const copyHeartbeatUrl = async () => {
+    if (!createdHeartbeatUrl) return;
     try {
-      await navigator.clipboard.writeText(createdHeartbeatToken);
-      setTokenCopied(true);
+      await navigator.clipboard.writeText(createdHeartbeatUrl);
+      setHeartbeatCopied(true);
     } catch {
-      setNotice('Copying the heartbeat token failed. Select it and copy it manually.');
+      setHeartbeatError('Copying the heartbeat URL failed. Select it and copy it manually.');
     }
   };
 
   return <form onSubmit={handleSubmit} noValidate className="space-y-6">
     {notice && <InlineAlert tone="error">{notice}</InlineAlert>}
-    {createdHeartbeatToken && <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-900/50 dark:bg-green-950/30" role="status">
-      <div><h3 className="text-sm font-semibold text-green-900 dark:text-green-200">SDK monitor created</h3><p className="mt-1 text-sm text-green-800 dark:text-green-300">Copy this heartbeat token now and store it safely. It may not be shown again.</p></div>
-      <div className="flex flex-col gap-2 sm:flex-row"><code className="min-w-0 flex-1 select-all break-all rounded-md bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:bg-gray-900 dark:text-gray-100">{createdHeartbeatToken}</code><button type="button" onClick={() => void copyHeartbeatToken()} className={buttonClasses.secondary}>{tokenCopied ? <Check size={15} /> : <Copy size={15} />}{tokenCopied ? 'Copied' : 'Copy token'}</button></div>
+    {(createdSdkMonitorId || heartbeatLoading || heartbeatError) && <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-900/50 dark:bg-green-950/30" role="status">
+      <div><h3 className="text-sm font-semibold text-green-900 dark:text-green-200">SDK monitor created</h3><p className="mt-1 text-sm text-green-800 dark:text-green-300">Call this URL periodically from your monitored application to report a heartbeat. Keep it secret.</p></div>
+      {heartbeatLoading ? <p className="text-sm text-gray-600 dark:text-gray-300">Loading heartbeat URL…</p> : heartbeatError ? <p className="text-sm text-red-700 dark:text-red-300">{heartbeatError}</p> : createdHeartbeatUrl && <div className="flex flex-col gap-2 sm:flex-row"><code className="min-w-0 flex-1 select-all break-all rounded-md bg-white px-3 py-2 font-mono text-sm text-gray-900 dark:bg-gray-900 dark:text-gray-100">{createdHeartbeatUrl}</code><button type="button" onClick={() => void copyHeartbeatUrl()} className={buttonClasses.secondary}>{heartbeatCopied ? <Check size={15} /> : <Copy size={15} />}{heartbeatCopied ? 'Copied' : 'Copy'}</button></div>}
       <button type="button" onClick={() => onCreated(projectId)} className="text-sm font-medium text-green-800 underline dark:text-green-300">Continue to project</button>
     </div>}
 
@@ -227,9 +257,20 @@ export function MultiCheckMonitorForm({
 
     <fieldset>
       <legend className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Send alerts to</legend>
-      {channelsLoading ? <p className="text-sm text-gray-500">Loading alert channels…</p> : channels.length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No alert channels yet.</p> : <div className="grid gap-2 sm:grid-cols-2">{channels.map((channel) => <label key={channel.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"><input type="checkbox" checked={channelIds.includes(channel.id)} onChange={() => toggleChannel(channel.id)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/><span><span className="block font-medium text-gray-900 dark:text-white">{channel.name}</span><span className="block text-xs capitalize text-gray-500">{channel.type}</span></span></label>)}</div>}
+      <div className="mb-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+        <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-gray-900 dark:text-white">
+          <input type="checkbox" checked={emailEnabled} onChange={(event) => setEmailEnabled(event.target.checked)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
+          Email
+        </label>
+        {emailEnabled && <div className="mt-3">
+          <label htmlFor="monitor-alert-email" className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">Alert email</label>
+          <input id="monitor-alert-email" type="email" value={emailRecipient} onChange={(event) => { setEmailRecipient(event.target.value); setEmailTouched(true); }} className={inputClass} required aria-invalid={!validEmail} />
+          {emailRecipient && !validEmail && <p className="mt-1 text-xs text-red-600">Enter a valid email address.</p>}
+        </div>}
+      </div>
+      {channelsLoading ? <p className="text-sm text-gray-500">Loading other alert channels…</p> : channels.filter((channel) => channel.type !== 'email').length === 0 ? <p className="text-sm text-gray-500 dark:text-gray-400">No other alert channels yet.</p> : <div className="grid gap-2 sm:grid-cols-2">{channels.filter((channel) => channel.type !== 'email').map((channel) => <label key={channel.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/40"><input type="checkbox" checked={channelIds.includes(channel.id)} onChange={() => toggleChannel(channel.id)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"/><span><span className="block font-medium text-gray-900 dark:text-white">{channel.name}</span><span className="block text-xs capitalize text-gray-500">{channel.type}</span></span></label>)}</div>}
     </fieldset>
 
-    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} disabled={saving} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart || saving || Boolean(createdHeartbeatToken)} className={buttonClasses.primary}>{saving ? 'Creating monitors…' : 'Start monitoring'}</button></div>
+    <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-6 dark:border-gray-700"><button type="button" onClick={onCancel} disabled={saving} className={buttonClasses.secondary}>Cancel</button><button type="submit" disabled={!canStart || saving || Boolean(createdSdkMonitorId)} className={buttonClasses.primary}>{saving ? 'Creating monitors…' : 'Start monitoring'}</button></div>
   </form>;
 }
