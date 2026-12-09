@@ -55,11 +55,17 @@ export const NotificationsDetailsPage = () => {
           <p className="whitespace-pre-wrap text-sm text-gray-900 dark:text-gray-100">{notification.message}</p>
           <dl className="grid gap-4 border-t border-gray-100 pt-5 text-sm dark:border-gray-700 sm:grid-cols-2">
             <div>
-              <dt className="text-gray-500 dark:text-gray-400">Platform</dt>
+              <dt className="text-gray-500 dark:text-gray-400">Source</dt>
               <dd className="mt-1">
-                <Link to={`/monitor/${notification.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                  {notification.platformName ?? 'View monitor'}
-                </Link>
+                {notification.platformId ? (
+                  <Link to={`/monitor/${notification.platformId}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+                    {notification.platformName ?? 'View monitor'}
+                  </Link>
+                ) : (
+                  <span className="text-gray-700 dark:text-gray-300">
+                    {notification.projectId ? 'Project incident' : 'No linked monitor'}
+                  </span>
+                )}
               </dd>
             </div>
             <div>

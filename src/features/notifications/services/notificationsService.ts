@@ -68,11 +68,12 @@ const toAlertPreferences = (value: unknown): AlertPreferences => {
   return result;
 };
 
-const platformLabel = (incident: Incident) => incident.platformName ?? 'A platform';
+const platformLabel = (incident: Incident) => incident.platformName ?? (incident.projectId ? 'Project' : 'Service');
 
 const toNotifications = (incident: Incident, readIds: Set<string>): Notification[] => {
   const base = {
     platformId: incident.platformId,
+    projectId: incident.projectId,
     platformName: incident.platformName,
     incidentId: incident.id,
     incidentTitle: incident.title,
@@ -135,7 +136,8 @@ const toNotification = (item: ApiNotification): Notification => {
     id: item.id,
     title: item.title,
     message: item.message ?? '',
-    platformId: item.monitor_id ?? item.platform_id ?? '',
+    platformId: item.monitor_id ?? item.platform_id ?? null,
+    projectId: item.project_id ?? null,
     platformName: item.monitor_name ?? item.platform_name ?? null,
     incidentId: item.incident_id ?? '',
     incidentTitle: item.incident_title ?? item.title,

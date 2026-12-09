@@ -529,6 +529,7 @@ export interface ApiNotification {
   monitor_name?: string | null;
   platform_id?: string | null;
   platform_name?: string | null;
+  project_id?: string | null;
   incident_id?: string | null;
   incident_title?: string | null;
 }

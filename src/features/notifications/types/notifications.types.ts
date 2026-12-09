@@ -11,7 +11,8 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
-  platformId: string;
+  platformId: string | null;
+  projectId?: string | null;
   platformName: string | null;
   incidentId: string;
   incidentTitle: string;
