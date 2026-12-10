@@ -5,6 +5,7 @@ import { useOrganization } from '../../contexts/OrganizationContext';
 import { notificationsService } from '../../features/notifications/services/notificationsService';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { LiveStatusIndicator } from './LiveStatusIndicator';
+import { WorkspaceSearch } from './WorkspaceSearch';
 import { useRealtimeEvent } from '../../contexts/RealtimeContext';
 import { LIVE } from '../../services/realtimeEvents';
 
@@ -71,7 +72,7 @@ export const WorkspaceTopNav = ({ onOpenMenu, onToggleSidebar, sidebarCollapsed 
   return (
     <header className="dashboard-topbar sticky top-0 z-30 border-b border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800">
       <div className="dashboard-topbar-inner flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="dashboard-topbar-group flex h-11 items-center gap-3">
+        <div className="dashboard-topbar-group flex h-11 min-w-0 flex-1 items-center gap-3">
           <button type="button" onClick={onToggleSidebar} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="hidden h-11 min-h-11 items-center justify-center rounded-lg p-2 leading-none text-gray-600 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300 dark:hover:bg-gray-700 lg:inline-flex">
             {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
@@ -83,7 +84,14 @@ export const WorkspaceTopNav = ({ onOpenMenu, onToggleSidebar, sidebarCollapsed 
           >
             <Menu size={20} />
           </button>
-          <span className="inline-flex h-11 items-center text-sm font-semibold leading-none text-gray-900 dark:text-white">Workspace / {title}</span>
+          <nav aria-label="Breadcrumb" className="inline-flex h-11 items-center text-sm leading-none">
+            <Link to="/dashboard" className="inline-flex items-center text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400">Workspace</Link>
+            <span aria-hidden="true" className="mx-2 text-gray-300 dark:text-gray-600">/</span>
+            <span aria-current="page" className="font-semibold text-gray-900 dark:text-white">{title}</span>
+          </nav>
+          <div className="ml-2 flex min-w-0 flex-1 justify-center px-2">
+            <WorkspaceSearch />
+          </div>
         </div>
 
         <div className="dashboard-topbar-group flex h-11 items-center gap-2">
