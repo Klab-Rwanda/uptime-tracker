@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Briefcase, Plus } from 'lucide-react';
 import { useClients } from '../hooks/useClients';
 import { clientService } from '../services/clientService';
@@ -19,7 +19,11 @@ export const ClientListPage = () => {
   const navigate = useNavigate();
   const { role } = useOrganization();
   const editable = canEdit(role);
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const searchParam = params.get('q') ?? '';
+  const [search, setSearch] = useState(searchParam);
+  // The top bar search sends people here with ?q=.
+  useEffect(() => setSearch(searchParam), [searchParam]);
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);

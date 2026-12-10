@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { useIncidents } from '../hooks/useIncidents';
 import { incidentsService } from '../services/logsIncidentsService';
@@ -19,7 +20,11 @@ const PAGE_SIZE = 10;
 export const IncidentsListPage = () => {
   const { role } = useOrganization();
   const canAct = canEdit(role);
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const searchParam = params.get('q') ?? '';
+  const [search, setSearch] = useState(searchParam);
+  // The top bar search sends people here with ?q=.
+  useEffect(() => setSearch(searchParam), [searchParam]);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<IncidentFilterValues>({ status: 'all', platformId: 'all', startDate: '', endDate: '' });
   const [busyId, setBusyId] = useState<string | null>(null);

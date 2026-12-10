@@ -20,6 +20,9 @@ import { roleLabel } from '../../features/client/services/organizationsService';
 import { ProfileMenu } from './ProfileMenu';
 import { SidebarNavItem } from './SidebarNavItem';
 import { Logo } from '../ui/Logo';
+import { useApiData } from '../../hooks/useApiData';
+import { LIVE } from '../../services/realtimeEvents';
+import { dashboardService } from '../../features/client/services/dashboardService';
 
 interface NavItem {
   label: string;
@@ -53,6 +56,20 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose, collapsed }: { mobileOpe
   const { user } = useAuth();
   const { isSuperAdmin } = useSuperAdmin();
   const { organizations, organizationId, role, selectOrganization } = useOrganization();
+  // Counts beside Monitor, Projects and Incidents. Optional: the links work without them.
+  const { data: dashboard } = useApiData(() => dashboardService.getDashboard(10), [], {
+    enabled: !!organizationId,
+    liveEvents: LIVE.everything,
+    liveDebounceMs: 5000,
+  });
+  const openIncidents = dashboard?.recent_incidents.filter((i) => i.status !== 'resolved').length ?? 0;
+  const badges: Record<string, { value: number; alert?: boolean; label: string } | undefined> = dashboard
+    ? {
+        '/monitor': { value: dashboard.monitors.length, label: `${dashboard.monitors.length} monitors` },
+        '/projects': { value: dashboard.total_projects, label: `${dashboard.total_projects} projects` },
+        '/incidents': { value: openIncidents, alert: true, label: `${openIncidents} open incidents` },
+      }
+    : {};
 
   return (
     <>
@@ -129,6 +146,7 @@ export const WorkspaceSidebar = ({ mobileOpen, onClose, collapsed }: { mobileOpe
                     end={end}
                     onNavigate={onClose}
                     collapsed={collapsed}
+                    badge={badges[path]}
                   />
                 ))}
               </div>

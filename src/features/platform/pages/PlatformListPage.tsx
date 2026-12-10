@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, RefreshCw, Server } from 'lucide-react';
 import { usePlatforms } from '../hooks/usePlatforms';
 import { useOrganizationUptime } from '../hooks/useUptime';
@@ -24,7 +24,11 @@ export const PlatformListPage = () => {
   const editable = canEdit(role);
   const { clients, loading: projectsLoading, error: projectsError } = useAllClients();
 
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const searchParam = params.get('q') ?? '';
+  const [search, setSearch] = useState(searchParam);
+  // The top bar search sends people here with ?q=.
+  useEffect(() => setSearch(searchParam), [searchParam]);
   const [status, setStatus] = useState<PlatformStatus | 'all'>('all');
   const [clientId, setClientId] = useState<string | 'all'>('all');
   const [page, setPage] = useState(1);

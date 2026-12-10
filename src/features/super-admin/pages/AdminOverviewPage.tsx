@@ -7,6 +7,7 @@ import { ChecksChart } from '../components/ChecksChart';
 import { IncidentsChart } from '../components/IncidentsChart';
 import { OverviewCharts } from '../components/OverviewCharts';
 import { OverviewKpis } from '../components/OverviewKpis';
+import { Breadcrumb } from '../components/AdminUi';
 import { OpenIncidentsPanel, OrganizationsAtRisk } from '../components/AttentionPanels';
 import { useAdminData } from '../hooks/useAdminData';
 import { formatDateTime } from '../utils/format';
@@ -59,6 +60,7 @@ export const AdminOverviewPage = () => {
 
   return (
     <>
+      <Breadcrumb current="Overview" />
       <PageHeader
         title="Platform overview"
         description="Totals across every organization."
