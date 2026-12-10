@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Users } from 'lucide-react';
+import { Plus, RefreshCw, Users } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { useDebouncedValue } from '../../../hooks/useApiData';
 import { UserFacingError } from '../../../services/apiClient';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
+import { CountUp } from '../../../components/ui/CountUp';
 import { Pagination, SearchInput, selectClass } from '../../../components/ui/Pagination';
-import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
-import { Badge, Table } from '../components/Table';
+import { buttonClasses, inputClass } from '../../../components/ui/styles';
+import { Table } from '../components/Table';
+import { Breadcrumb, Initial, NoticeBanner, SegmentBar, StatusPill, SummaryCard, TableCard } from '../components/AdminUi';
+import { bannerButton, relativeTime } from '../utils/adminUi';
 import { Field, Modal } from '../components/Modal';
 import { useAdminData } from '../hooks/useAdminData';
 import { formatDate, formatDateTime } from '../utils/format';
@@ -43,6 +46,10 @@ export const AdminUsersPage = () => {
     'We could not load users. Please try again.',
   );
 
+  const stats = useAdminData(() => superAdminApi.stats(), [], 'We could not load the totals.');
+  const s = stats.data;
+  const deactivated = s ? s.users - s.active_users : 0;
+
   const create = async () => {
     if (!form.name.trim()) throw new UserFacingError("Enter the person's name.");
     if (!form.email.trim()) throw new UserFacingError('Enter an email address.');
@@ -58,10 +65,24 @@ export const AdminUsersPage = () => {
 
   return (
     <>
+      <Breadcrumb current="Users" />
       <PageHeader
         title="Users"
         description="Every account on the platform."
         actions={
+          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className={buttonClasses.secondary}
+            disabled={loading || stats.loading}
+            onClick={() => {
+              void reload();
+              void stats.reload();
+            }}
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
           <button
             type="button"
             className={buttonClasses.primary}
@@ -73,10 +94,49 @@ export const AdminUsersPage = () => {
             <Plus size={16} />
             New user
           </button>
+          </div>
         }
       />
-      <section className={`${cardClass} p-4 sm:p-6`}>
-        <div className="mb-5 grid gap-3 sm:grid-cols-[1fr_200px]">
+
+      {deactivated > 0 && status !== 'inactive' && (
+        <NoticeBanner
+          tone="amber"
+          action={<button type="button" className={bannerButton('amber')} onClick={() => setStatus('inactive')}>Show deactivated</button>}
+        >
+          <strong className="font-semibold">{deactivated.toLocaleString()} {deactivated === 1 ? 'account is' : 'accounts are'} deactivated</strong>
+          {' '}· they can’t sign in until you reactivate them.
+        </NoticeBanner>
+      )}
+
+      {s && (
+        <section className="mb-6 grid gap-4 md:grid-cols-3" aria-label="User totals">
+          <SummaryCard label="Account status" value={<CountUp value={s.users} />} unit={s.users === 1 ? 'account' : 'accounts'}>
+            <SegmentBar
+              segments={[
+                { label: 'active', value: s.active_users, color: 'bg-green-500', text: 'text-green-700 dark:text-green-400' },
+                { label: 'deactivated', value: deactivated, color: 'bg-red-500', text: 'text-red-600 dark:text-red-400' },
+              ]}
+            />
+          </SummaryCard>
+          <SummaryCard
+            label="New this week"
+            tag={s.new_users_last_7d > 0 ? <StatusPill tone="green">Growing</StatusPill> : undefined}
+            value={<CountUp value={s.new_users_last_7d} />}
+            unit={s.new_users_last_7d === 1 ? 'person joined' : 'people joined'}
+          >
+            Accounts created in the last 7 days
+          </SummaryCard>
+          <SummaryCard label="Organizations" value={<CountUp value={s.organizations} />} unit="on the platform" to="/admin/organizations">
+            {s.new_organizations_last_7d.toLocaleString()} new this week
+          </SummaryCard>
+        </section>
+      )}
+
+      <TableCard
+        title="All users"
+        count={data?.meta.total}
+        filters={
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,320px)_200px]">
           <SearchInput value={search} onChange={setSearch} placeholder="Search by name or email" label="Search users" />
           <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={selectClass}>
             <option value="all">All users</option>
@@ -84,6 +144,8 @@ export const AdminUsersPage = () => {
             <option value="inactive">Deactivated</option>
           </select>
         </div>
+        }
+      >
         {error ? (
           <ErrorState title="Users couldn't be loaded" message={error} onRetry={() => void reload()} />
         ) : !data ? (
@@ -94,22 +156,33 @@ export const AdminUsersPage = () => {
           <div aria-busy={loading} className={loading ? 'opacity-60' : ''}>
             <Table headings={['User', 'Organizations', 'Status', 'Last sign-in', 'Joined']}>
               {data.data.map((user) => (
-                <tr key={user.id}>
+                <tr key={user.id} className="transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/30">
                   <td className={td}>
-                    <Link to={`/admin/users/${user.id}`} className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
-                      {user.full_name || user.email}
-                    </Link>
-                    <span className="block text-xs text-gray-500 dark:text-gray-400">{user.email}</span>
+                    <span className="flex items-center gap-3">
+                      <Initial name={user.full_name || user.email} />
+                      <span className="min-w-0">
+                        <Link to={`/admin/users/${user.id}`} className="font-semibold text-gray-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">
+                          {user.full_name || user.email}
+                        </Link>
+                        <span className="block text-xs text-gray-500 dark:text-gray-400">{user.email}</span>
+                      </span>
+                    </span>
                   </td>
                   <td className={`${td} tabular-nums`}>{user.organizations}</td>
                   <td className={td}>
                     <span className="flex flex-wrap gap-1">
-                      {user.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="red">Deactivated</Badge>}
-                      {!user.is_email_verified && <Badge tone="amber">Email not verified</Badge>}
-                      {user.is_superuser && <Badge tone="indigo">Super admin</Badge>}
+                      {user.is_active ? <StatusPill tone="green">Active</StatusPill> : <StatusPill tone="red">Deactivated</StatusPill>}
+                      {!user.is_email_verified && <StatusPill tone="amber">Email not verified</StatusPill>}
+                      {user.is_superuser && <StatusPill tone="indigo">Super admin</StatusPill>}
                     </span>
                   </td>
-                  <td className={`${td} whitespace-nowrap`}>{formatDateTime(user.last_login_at)}</td>
+                  <td className={`${td} whitespace-nowrap`}>
+                    {user.last_login_at ? (
+                      <span title={formatDateTime(user.last_login_at)}>{relativeTime(user.last_login_at)}</span>
+                    ) : (
+                      <span className="text-gray-400">Never</span>
+                    )}
+                  </td>
                   <td className={`${td} whitespace-nowrap`}>{formatDate(user.created_at)}</td>
                 </tr>
               ))}
@@ -117,7 +190,7 @@ export const AdminUsersPage = () => {
             <Pagination page={page} total={data.meta.total} limit={LIMIT} onPageChange={setPage} itemLabel="users" />
           </div>
         )}
-      </section>
+      </TableCard>
 
       {creating && (
         <Modal
