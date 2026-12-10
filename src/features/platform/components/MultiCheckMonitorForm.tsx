@@ -16,7 +16,7 @@ import { getUserMessage } from '../../../services/apiClient';
 import { apiKeysApi, type ApiKey } from '../../../services/monitoringApi';
 import { useApiData } from '../../../hooks/useApiData';
 import { requireOrganizationId } from '../../../services/organizationStore';
-import { getProjectHost } from '../utils/tcpHost.mjs';
+import { getProjectHost, validateTcpHost } from '../utils/tcpHost.mjs';
 
 type CheckType = 'http' | 'tcp' | 'dns' | 'sdk';
 const CHECKS: Array<{ id: CheckType; label: string; suffix: string }> = [
@@ -51,6 +51,8 @@ export function MultiCheckMonitorForm({
   const [monitorName, setMonitorName] = useState('');
   const [checkTypes, setCheckTypes] = useState<CheckType[]>([]);
   const [port, setPort] = useState('');
+  const [tcpHostMode, setTcpHostMode] = useState<'project' | 'custom'>('project');
+  const [customTcpHost, setCustomTcpHost] = useState('');
   const [interval, setInterval] = useState(60);
   const [timeout, setTimeout] = useState(10);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -96,6 +98,9 @@ export function MultiCheckMonitorForm({
   const allSelected = checkTypes.length === CHECKS.length;
   const portNumber = Number(port);
   const validPort = port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
+  const tcpHost = tcpHostMode === 'project' ? projectHost : customTcpHost.trim();
+  const tcpHostError = tcpHostMode === 'custom' ? validateTcpHost(customTcpHost) : null;
+  const validTcpHost = tcpHostMode === 'project' ? Boolean(projectHost) : !tcpHostError;
   const normalizedName = monitorName.trim().toLocaleLowerCase();
   const generatedNames = CHECKS.filter(({ id }) => checkTypes.includes(id)).map(({ suffix }) => `${monitorName.trim()} - ${suffix}`.toLocaleLowerCase());
   const duplicateName = Boolean(normalizedName && existingMonitors.some((monitor) =>
@@ -103,7 +108,7 @@ export function MultiCheckMonitorForm({
   ));
   const validName = monitorName.trim().length >= 2 && monitorName.trim().length <= 60 && !duplicateName;
   const projectUrlIsValid = validProjectUrl(project?.url);
-  const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || validPort);
+  const validChecks = checkTypes.length > 0 && (!checkTypes.includes('tcp') || (validPort && validTcpHost));
   const sdkSelected = checkTypes.includes('sdk');
   const selectedApiKey = apiKeys.find((key) => key.id === selectedApiKeyId);
   const validApiKey = !sdkSelected || Boolean(selectedApiKey);
@@ -146,6 +151,7 @@ export function MultiCheckMonitorForm({
           type,
           name: `${monitorName.trim()} - ${suffix}`,
           port: id === 'tcp' ? portNumber : undefined,
+          target: id === 'tcp' ? tcpHost : undefined,
           api_key_id: id === 'sdk' ? selectedApiKeyId : undefined,
           interval_seconds: interval,
           timeout_seconds: timeout,
@@ -235,7 +241,7 @@ export function MultiCheckMonitorForm({
     </fieldset>
 
     {checkTypes.includes('http') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">HTTP(S)</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Checks the project URL: {project?.url || 'Select a project with a URL'}.</p></div>}
-    {checkTypes.includes('tcp') && <div><label htmlFor="monitor-port" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP port <span className="text-red-600">*</span></label><div className="grid grid-cols-[minmax(0,1fr)_auto_7rem] items-center gap-2"><span className="min-w-0 break-all rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'host'}</span><span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required aria-invalid={checkTypes.includes('tcp') && !validPort} value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-full min-w-0`}/></div><p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p>{!validPort && <p className="mt-1.5 text-xs text-red-600">Enter a port from 1 to 65535.</p>}</div>}
+    {checkTypes.includes('tcp') && <div className="space-y-3"><div><label htmlFor="tcp-host-mode" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">TCP host</label><select id="tcp-host-mode" value={tcpHostMode} onChange={(event) => setTcpHostMode(event.target.value as 'project' | 'custom')} className={selectClass}><option value="project">Use project URL</option><option value="custom">Use another IP address</option></select></div><div className="grid grid-cols-[minmax(0,1fr)_auto_7rem] items-center gap-2">{tcpHostMode === 'project' ? <span className="min-w-0 break-all rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">{projectHost || 'host'}</span> : <input id="tcp-custom-host" value={customTcpHost} onChange={(event) => setCustomTcpHost(event.target.value)} aria-label="TCP host or IP address" aria-invalid={Boolean(tcpHostError)} placeholder="db.example.com or 203.0.113.10" className={`${inputClass} min-w-0`}/>}<span aria-hidden="true">:</span><input id="monitor-port" type="number" min={1} max={65535} step={1} required aria-invalid={!validPort} value={port} onChange={(event) => setPort(event.target.value)} placeholder="5432" className={`${inputClass} w-full min-w-0`}/></div>{tcpHostMode === 'custom' && tcpHostError && <p className="text-xs text-red-600">{tcpHostError}</p>}{tcpHostMode === 'project' && !projectHost && <p className="text-xs text-red-600">The project URL does not contain a valid host.</p>}<p className="text-xs text-gray-500 dark:text-gray-400">Enter a port from 1 to 65535.</p>{!validPort && <p className="text-xs text-red-600">Enter a port from 1 to 65535.</p>}</div>}
     {checkTypes.includes('dns') && <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700"><h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">DNS</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Domain derived from project URL: {projectHost || 'Select a project with a valid URL'}.</p></div>}
     {checkTypes.includes('sdk') && <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700"><label htmlFor="monitor-api-key" className="block text-sm font-medium text-gray-700 dark:text-gray-300">API key <span className="text-red-600">*</span></label>{apiKeysLoading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading API keys…</p> : apiKeysError ? <div className="space-y-2"><p className="text-sm text-red-600">{apiKeysError}</p><button type="button" onClick={() => void reloadApiKeys()} className="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400">Retry</button></div> : apiKeys.length === 0 ? <p className="text-sm text-gray-600 dark:text-gray-300">You don't have any API keys yet. <Link to="/api-keys" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">Generate one on the API keys page</Link>.</p> : <><select id="monitor-api-key" value={selectedApiKeyId} onChange={(event) => setSelectedApiKeyId(event.target.value)} required aria-invalid={!selectedApiKey} className={selectClass}><option value="">Select an API key</option>{apiKeys.map((key: ApiKey) => <option key={key.id} value={key.id}>{key.name} ({key.key_prefix}…)</option>)}</select>{!selectedApiKey && <p className="text-xs text-red-600">Select an API key to create an SDK monitor.</p>}</>}</div>}
 

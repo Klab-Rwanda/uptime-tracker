@@ -54,6 +54,7 @@ export interface ApiMonitorCreate {
 export type ApiMonitorBatchItem = {
   type: MonitorType | 'sdk';
   name?: string | null;
+  target?: string;
   port?: number | null;
   api_key_id?: string | null;
   interval_seconds?: number;
