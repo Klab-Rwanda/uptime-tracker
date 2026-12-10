@@ -2,13 +2,15 @@ import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 
-export const SidebarNavItem = ({ label, path, icon: Icon, end, onNavigate, collapsed }: {
+export const SidebarNavItem = ({ label, path, icon: Icon, end, onNavigate, collapsed, badge }: {
   label: string;
   path: string;
   icon: React.ElementType;
   end?: boolean;
   onNavigate: () => void;
   collapsed: boolean;
+  /** Optional count after the label, e.g. 12 organizations. `alert` shows it in red. */
+  badge?: { value: number; alert?: boolean; label: string };
 }) => {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const [tooltip, setTooltip] = useState<{ left: number; top: number } | null>(null);
@@ -32,6 +34,14 @@ export const SidebarNavItem = ({ label, path, icon: Icon, end, onNavigate, colla
     >
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
       {collapsed ? <span className="lg:hidden">{label}</span> : <span>{label}</span>}
+      {badge && badge.value > 0 && (
+        <span
+          aria-label={badge.label}
+          className={`ml-auto min-w-[1.25rem] rounded-full px-1.5 text-center text-xs font-semibold tabular-nums ${badge.alert ? 'bg-red-600 text-white' : 'text-gray-500 dark:text-gray-400'} ${collapsed ? 'lg:absolute lg:right-0.5 lg:top-0.5 lg:ml-0 lg:min-w-[1rem] lg:px-1 lg:text-[10px]' : ''} ${collapsed && !badge.alert ? 'lg:hidden' : ''}`}
+        >
+          {badge.value > 999 ? '999+' : badge.value}
+        </span>
+      )}
     </NavLink>
     {tooltip && createPortal(<span className="sidebar-tooltip-portal" role="tooltip" style={{ left: tooltip.left, top: tooltip.top }}>{label}</span>, document.body)}
   </>;

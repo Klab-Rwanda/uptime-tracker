@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2, Plus } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { useDebouncedValue } from '../../../hooks/useApiData';
@@ -18,7 +18,11 @@ const EMPTY = { name: '', ownerEmail: '' };
 
 export const AdminOrganizationsPage = () => {
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const searchParam = params.get('q') ?? '';
+  const [search, setSearch] = useState(searchParam);
+  // The top bar search sends people here with ?q=.
+  useEffect(() => setSearch(searchParam), [searchParam]);
   const [status, setStatus] = useState<'all' | 'active' | 'suspended'>('all');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);

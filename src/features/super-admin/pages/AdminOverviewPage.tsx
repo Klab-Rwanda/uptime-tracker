@@ -1,36 +1,17 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Activity, AlertCircle, Building2, CheckCircle2, RefreshCw, Server, Users, XCircle, type LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { superAdminApi } from '../../../services/superAdminApi';
 import { ErrorState, LoadingState, PageHeader } from '../../../components/ui/Feedback';
-import { CountUp } from '../../../components/ui/CountUp';
 import { buttonClasses, cardClass } from '../../../components/ui/styles';
 import { ChecksChart } from '../components/ChecksChart';
 import { IncidentsChart } from '../components/IncidentsChart';
 import { OverviewCharts } from '../components/OverviewCharts';
+import { OverviewKpis } from '../components/OverviewKpis';
+import { OpenIncidentsPanel, OrganizationsAtRisk } from '../components/AttentionPanels';
 import { useAdminData } from '../hooks/useAdminData';
 import { formatDateTime } from '../utils/format';
 import { loadEverything } from '../utils/loadEverything';
-
-const Stat = ({ label, value, hint, to, icon: Icon }: { label: string; value: number; hint: string; to?: string; icon: LucideIcon }) => {
-  const body = (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</p>
-        <p className="mt-2 text-3xl font-semibold tabular-nums text-gray-900 dark:text-white"><CountUp value={value} /></p>
-        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
-      </div>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300"><Icon size={19} strokeWidth={1.75} /></span>
-    </div>
-  );
-  return to ? (
-    <Link to={to} className={`${cardClass} block p-5 transition hover:border-indigo-300 dark:hover:border-indigo-700`}>
-      {body}
-    </Link>
-  ) : (
-    <div className={`${cardClass} p-5`}>{body}</div>
-  );
-};
+import { formatAgo, loadAttention } from '../utils/overview';
 
 const HealthRow = ({ label, value, ok }: { label: string; value: string; ok: boolean }) => (
   <li className="flex items-center justify-between gap-4 py-3 text-sm">
@@ -53,6 +34,24 @@ export const AdminOverviewPage = () => {
   const health = useAdminData(() => superAdminApi.health(), [], 'We could not load system health. Please try again.');
   const records = useAdminData(loadEverything, [], 'We could not load the charts. Please try again.');
   const [refreshKey, setRefreshKey] = useState(0);
+  const day = useAdminData(() => superAdminApi.checksChart('24h'), [refreshKey], 'We could not load recent checks.');
+  const week = useAdminData(() => superAdminApi.checksChart('7d'), [refreshKey], 'We could not load last week’s checks.');
+  const incidentDays = useAdminData(() => superAdminApi.incidentsChart('7d'), [refreshKey], 'We could not load recent incidents.');
+  const organizations = records.data?.organizations.items;
+  const attention = useAdminData(
+    () => (organizations ? loadAttention(organizations) : Promise.resolve(null)),
+    [organizations],
+    'We could not load open incidents. Please try again.',
+  );
+  // "Updated 2 min ago": when the totals last arrived, kept fresh by a once-a-minute tick.
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (stats.data) setUpdatedAt(Date.now()); }, [stats.data]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const busy = stats.loading || health.loading || records.loading;
   const s = stats.data;
   const h = health.data;
   // No recent checks is only a problem when there is something to check.
@@ -64,10 +63,17 @@ export const AdminOverviewPage = () => {
         title="Platform overview"
         description="Totals across every organization."
         actions={
+          <div className="flex items-center gap-3">
+          {updatedAt !== null && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" aria-live="polite">
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${busy ? 'animate-pulse bg-amber-400' : 'bg-green-500'}`} />
+              {busy ? 'Updating…' : `Updated ${formatAgo(updatedAt, Math.max(now, updatedAt))}`}
+            </span>
+          )}
           <button
             type="button"
             className={buttonClasses.secondary}
-            disabled={stats.loading || health.loading || records.loading}
+            disabled={busy}
             onClick={() => {
               void stats.reload();
               void health.reload();
@@ -78,6 +84,7 @@ export const AdminOverviewPage = () => {
             <RefreshCw size={16} />
             Refresh
           </button>
+          </div>
         }
       />
       {stats.error ? (
@@ -85,24 +92,32 @@ export const AdminOverviewPage = () => {
       ) : !s ? (
         <LoadingState label="Loading totals…" />
       ) : (
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Platform totals">
-          <Stat
-            label="Organizations"
-            value={s.organizations}
-            hint={`${s.suspended_organizations} suspended · ${s.new_organizations_last_7d} new this week`}
-            icon={Building2}
-            to="/admin/organizations"
-          />
-          <Stat label="Users" value={s.users} hint={`${s.active_users} active · ${s.new_users_last_7d} new this week`} icon={Users} to="/admin/users" />
-          <Stat label="Monitors" value={s.monitors} hint={`${s.active_monitors} active`} icon={Server} />
-          <Stat label="Checks" value={s.checks_last_24h} hint="In the last 24 hours" icon={Activity} />
-          <Stat label="Open incidents" value={s.open_incidents} hint="Across all organizations" icon={AlertCircle} />
-        </section>
+        <OverviewKpis
+          stats={s}
+          health={h}
+          day={day.data?.points ?? null}
+          week={week.data?.points ?? null}
+          incidents={incidentDays.data?.points ?? null}
+          openIncidents={attention.data?.incidents ?? null}
+        />
       )}
 
       <section className={`${cardClass} mt-6 p-6`}>
         <ChecksChart hasMonitors={s !== null && s.active_monitors > 0} refreshKey={refreshKey} />
       </section>
+      <div className="mt-6">
+        {records.error ? null : attention.error ? (
+          <ErrorState title="Open incidents unavailable" message={attention.error} onRetry={() => void attention.reload()} />
+        ) : !attention.data ? (
+          <LoadingState label="Looking for open incidents…" />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <OpenIncidentsPanel incidents={attention.data.incidents} partial={attention.data.partial} />
+            <OrganizationsAtRisk organizations={attention.data.health} />
+          </div>
+        )}
+      </div>
+
       <section className={`${cardClass} mt-6 p-6`}>
         <IncidentsChart refreshKey={refreshKey} />
       </section>
