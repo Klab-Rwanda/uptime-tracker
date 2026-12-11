@@ -23,6 +23,7 @@ import type {
   NotificationType,
 } from '../types/notifications.types';
 import { DEFAULT_ALERT_PREFERENCES } from '../types/notifications.types';
+import { normalizeEmail, validateEmail, validateWebhookUrl } from '../../../validation/rules.mjs';
 
 const isObj = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -180,18 +181,14 @@ const toChannel = (channel: ApiChannel): NotificationChannel => ({
   createdAt: channel.created_at,
 });
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const buildConfig = (type: ChannelType, destination: string): Record<string, unknown> => {
-  const value = destination.trim();
+  const value = type === 'email' ? normalizeEmail(destination) : destination.trim();
   if (type === 'email') {
-    if (!EMAIL_PATTERN.test(value)) throw new UserFacingError('Enter a valid email address.');
+    const error = validateEmail(value);
+    if (error) throw new UserFacingError(error);
     return { recipients: [value] };
   }
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error();
-  } catch {
+  if (validateWebhookUrl(value)) {
     throw new UserFacingError(
       type === 'slack' ? 'Enter the Slack incoming webhook URL (https://hooks.slack.com/…).' : 'Enter a valid webhook URL.',
     );

@@ -16,6 +16,7 @@ import { getFieldErrors, getUserMessage } from '../../../services/apiClient';
 import { EmptyState, ErrorState, InlineAlert, LoadingState, PageHeader } from '../../../components/ui/Feedback';
 import { buttonClasses, cardClass, inputClass } from '../../../components/ui/styles';
 import { selectClass } from '../../../components/ui/Pagination';
+import { normalizeEmail, validateEmail } from '../../../validation/rules.mjs';
 
 const INVITE_ROLES = [
   { value: 'viewer', label: 'Viewer', description: 'Can view platforms, incidents, logs and notifications.' },
@@ -29,7 +30,6 @@ const ROLE_BADGE: Record<string, string> = {
   viewer: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface TeamData {
   members: OrganizationMember[];
@@ -78,9 +78,9 @@ export const CompanyTeamPage = () => {
   const handleInvite = async (e: FormEvent) => {
     e.preventDefault();
     setNotice(null);
-    const address = email.trim().toLowerCase();
-    if (!address) return setEmailError('Enter an email address.');
-    if (!EMAIL_PATTERN.test(address)) return setEmailError('Enter a valid email address.');
+    const address = normalizeEmail(email);
+    const emailValidationError = validateEmail(address);
+    if (emailValidationError) return setEmailError(emailValidationError);
     if (members.some((m) => m.email.toLowerCase() === address)) return setEmailError('This person is already a member.');
     if (invitations.some((i) => i.email.toLowerCase() === address)) return setEmailError('An invitation is already pending for this email.');
 

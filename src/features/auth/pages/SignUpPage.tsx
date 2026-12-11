@@ -5,9 +5,9 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { authService } from '../services/authService';
 import { getUserMessage } from '../../../services/apiClient';
 import { AuthLayout } from '../components/AuthLayout';
+import { normalizeEmail, validateEmail, validatePassword, validatePasswordConfirmation } from '../../../validation/rules.mjs';
 
-const MIN_PASSWORD_LENGTH = 12;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 8;
 
 type Step = 'details' | 'verify' | 'done';
 type FieldErrors = Partial<Record<'email' | 'password' | 'confirmPassword' | 'verificationCode', string>>;
@@ -150,7 +150,8 @@ export const SignUpPage = () => {
     }
   }, [authLoading, isAuthenticated, navigate]);
 
-  const passwordLongEnough = password.length >= MIN_PASSWORD_LENGTH;
+  const passwordError = validatePassword(password);
+  const passwordLongEnough = !passwordError;
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
 
   const clearFieldError = (field: keyof FieldErrors) =>
@@ -158,12 +159,9 @@ export const SignUpPage = () => {
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
-    if (!email.trim()) errors.email = 'Email is required.';
-    else if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Enter a valid email address.';
-    if (!password) errors.password = 'Password is required.';
-    else if (!passwordLongEnough) errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-    if (!confirmPassword) errors.confirmPassword = 'Please confirm your password.';
-    else if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+    errors.email = validateEmail(email) || undefined;
+    errors.password = password ? passwordError || undefined : 'Password is required.';
+    errors.confirmPassword = validatePasswordConfirmation(password, confirmPassword) || undefined;
     return errors;
   };
 
@@ -181,7 +179,7 @@ export const SignUpPage = () => {
 
     setSubmitting(true);
     try {
-      await register({ email: email.trim(), password, confirmPassword });
+      await register({ email: normalizeEmail(email), password, confirmPassword });
       setStep('verify');
       setVerificationCode('');
     } catch (err) {
@@ -206,7 +204,7 @@ export const SignUpPage = () => {
 
     setSubmitting(true);
     try {
-      await verifyEmail(email.trim(), verificationCode);
+      await verifyEmail(normalizeEmail(email), verificationCode);
       setStep('done');
     } catch (err) {
       setFormError(getUserMessage(err, 'We could not verify your email. Please try again.'));
@@ -220,7 +218,7 @@ export const SignUpPage = () => {
     setNotice(null);
     setResending(true);
     try {
-      await authService.resendVerification(email.trim());
+      await authService.resendVerification(normalizeEmail(email));
       setNotice('A new code is on its way. Check your inbox.');
     } catch (err) {
       setFormError(getUserMessage(err, 'We could not resend the code. Please try again.'));
@@ -260,7 +258,7 @@ export const SignUpPage = () => {
                       setEmail(e.target.value);
                       clearFieldError('email');
                     }}
-                    onBlur={() => setFieldErrors((prev) => ({ ...prev, email: !email.trim() ? 'Email is required.' : !EMAIL_PATTERN.test(email.trim()) ? 'Enter a valid email address.' : undefined }))}
+                    onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) || undefined }))}
                     placeholder="you@company.com"
                     aria-invalid={!!fieldErrors.email}
                     aria-describedby={fieldErrors.email ? 'email-error' : undefined}
@@ -290,7 +288,7 @@ export const SignUpPage = () => {
                       setPassword(value);
                       clearFieldError('password');
                     }}
-                    onBlur={() => setFieldErrors((prev) => ({ ...prev, password: !password ? 'Password is required.' : passwordLongEnough ? undefined : `Use at least ${MIN_PASSWORD_LENGTH} characters.` }))}
+                    onBlur={() => setFieldErrors((prev) => ({ ...prev, password: !password ? 'Password is required.' : passwordError || undefined }))}
                     hasError={!!fieldErrors.password}
                   />
                 </Field>

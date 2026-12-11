@@ -5,12 +5,9 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { ApiError, getUserMessage } from '../../../services/apiClient';
 import { AuthLayout } from '../components/AuthLayout';
 import { superAdminApi } from '../../../services/superAdminApi';
+import { normalizeEmail, validateEmail } from '../../../validation/rules.mjs';
 
-const emailMessage = (value: string) => {
-  if (!value.trim()) return 'Enter your email address.';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter a valid email address.';
-  return '';
-};
+const emailMessage = validateEmail;
 
 export const LoginPage = () => {
   const navigate = useNavigate();
@@ -68,7 +65,7 @@ export const LoginPage = () => {
     if (errors.password) { passwordRef.current?.focus(); return; }
 
     try {
-      await login({ email: email.trim(), password });
+      await login({ email: normalizeEmail(email), password });
     } catch (error) {
       const genericCredentialError = error instanceof ApiError && error.status === 401 && error.code !== 'email_not_verified';
       setSubmitError(genericCredentialError ? 'Email or password is incorrect' : getUserMessage(error, 'We could not sign you in. Check your connection and try again.'));

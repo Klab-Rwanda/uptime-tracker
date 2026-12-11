@@ -4,10 +4,11 @@ import { AlertCircle, ArrowRight, CheckCircle2, Circle, Eye, EyeOff, KeyRound, L
 import { authService } from '../services/authService';
 import { ApiError, getUserMessage } from '../../../services/apiClient';
 import { AuthLayout } from '../components/AuthLayout';
+import { normalizeEmail, validateEmail, validatePassword, validatePasswordConfirmation } from '../../../validation/rules.mjs';
 
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 8;
 const COOLDOWN_SECONDS = 60;
-const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+const validEmail = (value: string) => !validateEmail(value);
 
 export const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
@@ -45,7 +46,7 @@ export const ForgotPasswordPage = () => {
     setFieldErrors({});
     setLoading(true);
     try {
-      await authService.requestPasswordReset(email.trim());
+      await authService.requestPasswordReset(normalizeEmail(email));
       setCodeSent(true);
       setCooldown(COOLDOWN_SECONDS);
     } catch (cause) {
@@ -62,9 +63,8 @@ export const ForgotPasswordPage = () => {
     const errors: Record<string, string> = {};
     if (!/^\d{6}$/.test(code)) errors.code = 'Enter the 6-digit code from your email.';
     if (!newPassword) errors.password = 'Enter a new password.';
-    else if (newPassword.length < MIN_PASSWORD_LENGTH) errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-    if (!confirmPassword) errors.confirm = 'Confirm your new password.';
-    else if (newPassword !== confirmPassword) errors.confirm = 'Passwords do not match.';
+    else errors.password = validatePassword(newPassword);
+    errors.confirm = validatePasswordConfirmation(newPassword, confirmPassword);
     setFieldErrors(errors);
     if (errors.code) { codeRef.current?.focus(); return; }
     if (errors.password) { passwordRef.current?.focus(); return; }
@@ -72,7 +72,7 @@ export const ForgotPasswordPage = () => {
 
     setLoading(true);
     try {
-      await authService.resetPassword(email.trim(), code, newPassword);
+      await authService.resetPassword(normalizeEmail(email), code, newPassword);
       setComplete(true);
       setFieldErrors({});
     } catch (cause) {
@@ -88,7 +88,7 @@ export const ForgotPasswordPage = () => {
     setError(null);
     setLoading(true);
     try {
-      await authService.requestPasswordReset(email.trim());
+      await authService.requestPasswordReset(normalizeEmail(email));
       setCooldown(COOLDOWN_SECONDS);
     } catch (cause) {
       setError(getUserMessage(cause, 'We could not resend a reset code. Try again shortly.'));
@@ -97,7 +97,7 @@ export const ForgotPasswordPage = () => {
     }
   };
 
-  const passwordRequirementMet = newPassword.length >= MIN_PASSWORD_LENGTH;
+  const passwordRequirementMet = !validatePassword(newPassword);
   const passwordsMatch = confirmPassword.length > 0 && newPassword === confirmPassword;
 
   return (
@@ -122,7 +122,7 @@ export const ForgotPasswordPage = () => {
             <form onSubmit={(event) => void requestResetCode(event)} noValidate className="grid gap-5">
               <div>
                 <label htmlFor="reset-email" className="auth-label">Email</label>
-                <input ref={emailRef} id="reset-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => { setEmail(event.target.value); setFieldErrors({}); setError(null); }} onBlur={() => setFieldErrors((prev) => ({ ...prev, email: !email.trim() ? 'Enter your email address.' : !validEmail(email) ? 'Enter a valid email address.' : '' }))} className="auth-input" aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? 'reset-email-error' : undefined} placeholder="you@company.com" />
+                <input ref={emailRef} id="reset-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => { setEmail(event.target.value); setFieldErrors({}); setError(null); }} onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))} className="auth-input" aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? 'reset-email-error' : undefined} placeholder="you@company.com" />
                 {fieldErrors.email && <p id="reset-email-error" className="auth-field-error" role="alert">{fieldErrors.email}</p>}
               </div>
               <button type="submit" className="auth-primary-button" disabled={loading}>{loading ? <><LoaderCircle size={17} className="animate-spin" />Sending…</> : <>Send reset code <ArrowRight size={17} /></>}</button>
@@ -140,7 +140,7 @@ export const ForgotPasswordPage = () => {
                 </div>
                 <div>
                   <label htmlFor="new-password" className="auth-label">New password</label>
-                  <div className="auth-password-wrap"><input ref={passwordRef} id="new-password" name="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={128} value={newPassword} onChange={(event) => { setNewPassword(event.target.value); setFieldErrors((prev) => ({ ...prev, password: '' })); }} onBlur={() => setFieldErrors((prev) => ({ ...prev, password: !newPassword ? 'Enter a new password.' : passwordRequirementMet ? '' : `Use at least ${MIN_PASSWORD_LENGTH} characters.` }))} className="auth-input" aria-invalid={!!fieldErrors.password} aria-describedby="password-rules" />
+                  <div className="auth-password-wrap"><input ref={passwordRef} id="new-password" name="new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={128} value={newPassword} onChange={(event) => { setNewPassword(event.target.value); setFieldErrors((prev) => ({ ...prev, password: '' })); }} onBlur={() => setFieldErrors((prev) => ({ ...prev, password: !newPassword ? 'Enter a new password.' : validatePassword(newPassword) }))} className="auth-input" aria-invalid={!!fieldErrors.password} aria-describedby="password-rules" />
                     <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
                   </div>
                   {fieldErrors.password && <p className="auth-field-error" role="alert">{fieldErrors.password}</p>}
